@@ -1,8 +1,9 @@
 ---
-layout: "single"
 title: "How to install docker-ce on ubuntu Xenial(16.04)"
 date: "2017-09-07 23:02"
-categories:  docker, kubernetes
+categories: [docker, kubernetes]
+# Published under "docker," when the category was a comma-separated string; keep that URL.
+permalink: /docker,/kubernetes/how-to-install-docker-ce-on-ubuntu-xenial-16-04/
 classes: wide
 ---
 

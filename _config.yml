@@ -1,277 +1,223 @@
-# Welcome to Jekyll!
+# The Site Configuration
 #
-# This config file is meant for settings that affect your entire site, values
-# which you are expected to set up once and rarely need to edit after that.
-# For technical reasons, this file is *NOT* reloaded automatically when you use
-# `jekyll serve`. If you change this file, please restart the server process.
+# Based on chirpy-starter for jekyll-theme-chirpy v7.6.0.
+# Keys follow https://github.com/cotes2020/chirpy-starter/blob/main/_config.yml
+# This file is not reloaded by `jekyll serve`; restart the server after editing it.
 
-# Theme Settings
-#
-# Review documentation to determine if you should use `theme` or `remote_theme`
-# https://mmistakes.github.io/minimal-mistakes/docs/quick-start-guide/#installing-the-theme
+# Import the theme
+theme: jekyll-theme-chirpy
 
-# theme                  : "minimal-mistakes-jekyll"
-# remote_theme           : "mmistakes/minimal-mistakes"
-minimal_mistakes_skin    : "mint" # "air", "aqua", "contrast", "dark", "dirt", "neon", "mint", "plum", "sunrise"
+# UI language. Posts are written in Korean and English; the UI stays English.
+lang: en
 
-# Site Settings
-locale                   : "en-US"
-title                    : "Life & Development Blog in Seoul"
-title_separator          : "-"
-name                     : "blackdog0403"
-description              : "Kubernetes and I"
-url                      : https://blackdog0403.github.io # the base hostname & protocol for your site e.g. "https://mmistakes.github.io"
-baseurl                  : # the subpath of your site, e.g. "/blog"
-repository               : blackdog0403/blackdog0403.github.io # GitHub username/repo-name e.g. "mmistakes/minimal-mistakes"
-teaser                   : # path of fallback teaser image, e.g. "/assets/images/500x300.png"
-# breadcrumbs            : false # true, false (default)
-words_per_minute         : 200
-comments:
-  provider               : disqus # false (default), "disqus", "discourse", "facebook", "google-plus", "staticman", "staticman_v2" "custom"
-  disqus:
-    shortname            : blackdog0403 # https://help.disqus.com/customer/portal/articles/466208-what-s-a-shortname-
-  discourse:
-    server               : # https://meta.discourse.org/t/embedding-discourse-comments-via-javascript/31963 , e.g.: meta.discourse.org
-  facebook:
-    # https://developers.facebook.com/docs/plugins/comments
-    appid                :
-    num_posts            : # 5 (default)
-    colorscheme          : # "light" (default), "dark"
-staticman:
-  allowedFields          : # ['name', 'email', 'url', 'message']
-  branch                 : # "master"
-  commitMessage          : # "New comment."
-  filename               : # comment-{@timestamp}
-  format                 : # "yml"
-  moderation             : # true
-  path                   : # "/_data/comments/{options.slug}" (default)
-  requiredFields         : # ['name', 'email', 'message']
-  transforms:
-    email                : # "md5"
-  generatedFields:
-    date:
-      type               : # "date"
-      options:
-        format           : # "iso8601" (default), "timestamp-seconds", "timestamp-milliseconds"
-reCaptcha:
-  siteKey                :
-  secret                 :
-atom_feed:
-  path                   : # blank (default) uses feed.xml
-search                   : # true, false (default)
-search_full_content      : # true, false (default)
-search_provider          : # lunr (default), algolia, google
-algolia:
-  application_id         : # YOUR_APPLICATION_ID
-  index_name             : # YOUR_INDEX_NAME
-  search_only_api_key    : # YOUR_SEARCH_ONLY_API_KEY
-  powered_by             : # true (default), false
-google:
-  search_engine_id       : # YOUR_SEARCH_ENGINE_ID
-  instant_search         : # false (default), true
-# SEO Related
-google_site_verification :
-bing_site_verification   :
-yandex_site_verification :
-naver_site_verification  :
+timezone: Asia/Seoul
 
-# Social Sharing
+# jekyll-seo-tag settings › https://github.com/jekyll/jekyll-seo-tag/blob/master/docs/usage.md
+# ↓ --------------------------
+
+title: "Life & Development Blog in Seoul" # the main title
+
+tagline: Kubernetes and I # it will display as the subtitle
+
+description: >- # used by seo meta and the atom feed
+  Kubernetes and I
+
+url: "https://blackdog0403.github.io"
+
+github:
+  username: blackdog0403
+
 twitter:
-  username               : findforever
-facebook:
-  username               : findforever
-  app_id                 :
-  publisher              :
-og_image                 : # Open Graph/Twitter default site image
-# For specifying social profiles
-# - https://developers.google.com/structured-data/customize/social-profiles
+  username: findforever
+
 social:
-  type                   : # Person or Organization (defaults to Person)
-  name                   : # If the user or organization name differs from the site's name
-  links: # An array of links to social media profiles
+  # Shown as the default post author and the copyright owner in the footer.
+  name: Kwangyoung Allen Kim
+  email: blackdog0403@gmail.com
+  fediverse_handle:
+  links:
+    # The first element serves as the copyright owner's link
+    - https://github.com/blackdog0403
+    - https://twitter.com/findforever
+    - https://www.facebook.com/findforever
+    - https://www.linkedin.com/in/blackdog0403
 
-# Analytics
-analytics:
-  provider               : false # false (default), "google", "google-universal", "custom"
+# Site Verification Settings
+webmaster_verifications:
   google:
-    tracking_id          :
-    anonymize_ip         : # true, false (default)
+  bing:
+  alexa:
+  yandex:
+  baidu:
+  facebook:
 
+# ↑ --------------------------
+# The end of `jekyll-seo-tag` settings
 
-# Site Author
-author:
-  name             : "Kwangyoung Allen Kim"
-  avatar           : /assets/images/bio.jpeg # path of avatar image, e.g. "/assets/images/bio-photo.jpg"
-  bio              : "Devops Engineer and Developer"
-  location         : "Seoul"
-  email            : blackdog0403@gmail.com
-  uri              :
-  home             : # null (default), "absolute or relative url to link to author home"
-  bitbucket        :
-  codepen          :
-  dribbble         :
-  flickr           :
-  facebook         : findforever
-  foursquare       :
-  github           : blackdog0403
-  gitlab           :
-  google_plus      :
-  keybase          :
-  instagram        :
-  lastfm           :
-  linkedin         : blackdog0403 # "john-doe-12345678" (the last part of your profile url, e.g. https://www.linkedin.com/in/john-doe-12345678)
-  pinterest        :
-  soundcloud       :
-  stackoverflow    : # "123456/username" (the last part of your profile url, e.g. https://stackoverflow.com/users/123456/username)
-  steam            : # "steamId" (the last part of your profile url, e.g. https://steamcommunity.com/id/steamId/)
-  tumblr           :
-  twitter          :
-  vine             :
-  weibo            :
-  xing             :
-  youtube          : # "https://youtube.com/c/MichaelRoseDesign"
+# Web Analytics Settings
+analytics:
+  google:
+    id:
+  goatcounter:
+    id:
+  umami:
+    id:
+    domain:
+  matomo:
+    id:
+    domain:
+  cloudflare:
+    id:
+  fathom:
+    id:
 
+# Page views settings
+pageviews:
+  provider:
 
-# Reading Files
-include:
-  - .htaccess
-  - _pages
+# Empty: follow the system color scheme, with a light/dark toggle in the sidebar.
+theme_mode: # [light | dark]
+
+# The CDN endpoint for media resources.
+cdn:
+
+# the avatar on sidebar, support local or CORS resources
+avatar: /assets/images/bio.jpeg
+
+# The URL of the site-wide social preview image used in SEO `og:image` meta tag.
+social_preview_image:
+
+# boolean type, the global switch for TOC in posts.
+toc: true
+
+actions:
+  edit_post:
+    enabled: false
+    url: ""
+    static_url: false
+
+comments:
+  # Global switch for the post-comment system. Keeping it empty means disabled.
+  provider: disqus # [disqus | utterances | giscus]
+  disqus:
+    shortname: blackdog0403
+  utterances:
+    repo:
+    issue_term:
+  giscus:
+    repo:
+    repo_id:
+    category:
+    category_id:
+    mapping:
+    strict:
+    input_position:
+    lang:
+    reactions_enabled:
+
+# Self-hosted static assets, optional › https://github.com/cotes2020/chirpy-static-assets
+assets:
+  self_host:
+    enabled:
+    env:
+
+pwa:
+  enabled: true # The option for PWA feature (installable)
+  cache:
+    enabled: true # The option for PWA offline cache
+    deny_paths:
+
+paginate: 10
+# Keep the old pagination URLs (/page2/, /page3/).
+paginate_path: /page:num/
+
+# The base URL of your site
+baseurl: ""
+
+# Pages (gosample/) keep their old /:path/:basename/ URLs.
+permalink: /:categories/:title/
+
+# ------------ The following options are not recommended to be modified ------------------
+
+kramdown:
+  footnote_backlink: "&#8617;&#xfe0e;"
+  syntax_highlighter: rouge
+  syntax_highlighter_opts: # Rouge Options › https://github.com/jneen/rouge#full-options
+    css_class: highlight
+    # default_lang: console
+    span:
+      line_numbers: false
+    block:
+      line_numbers: true
+      start_line: 1
+
+collections:
+  tabs:
+    output: true
+    sort_by: order
+
+defaults:
+  - scope:
+      path: "" # An empty string here means all files in the project
+      type: posts
+    values:
+      layout: post
+      comments: true # Enable comments in posts.
+      toc: true # Display TOC column in posts.
+      # Chirpy's default is /posts/:title/. The blog was published with
+      # /:categories/:title/ and every old post URL must keep working.
+      permalink: /:categories/:title/
+  - scope:
+      path: _drafts
+    values:
+      comments: false
+  - scope:
+      path: ""
+      type: tabs # see `site.collections`
+    values:
+      layout: page
+      permalink: /:title/
+  # Report HTML is embedded by its post; keep only the post in the sitemap.
+  - scope:
+      path: assets/reports
+    values:
+      sitemap: false
+
+sass:
+  style: compressed
+
+compress_html:
+  clippings: all
+  comments: all
+  endings: all
+  profile: false
+  blanklines: false
+  ignore:
+    envs: [development]
+
 exclude:
-  - "*.sublime-project"
-  - "*.sublime-workspace"
-  - vendor
-  - .asset-cache
-  - .bundle
-  - .jekyll-assets-cache
-  - .sass-cache
-  - assets/js/plugins
-  - assets/js/_main.js
-  - assets/js/vendor
-  - Capfile
-  - CHANGELOG
-  - config
-  - Gemfile
-  - Gruntfile.js
-  - gulpfile.js
+  - "*.gem"
+  - "*.gemspec"
+  - docs
+  - tools
+  - README.md
   - LICENSE
-  - log
-  - node_modules
-  - package.json
-  - Rakefile
-  - README
-  - tmp
-  - /docs # ignore Minimal Mistakes /docs
-  - /test # ignore Minimal Mistakes /test
-  - demos/ # test code for posts, browsed on GitHub, not published
+  - LICENSE.txt
+  - purgecss.js
+  - "*.config.js"
+  - "package*.json"
+  - Gemfile
+  - Gemfile.lock
   - vendor/
   - .bundle/
   - .jekyll-cache
-  - Gemfile*
-  - README*
-keep_files:
-  - .git
-  - .svn
-encoding: "utf-8"
-markdown_ext: "markdown,mkdown,mkdn,mkd,md"
+  - demos/ # test code for posts, browsed on GitHub, not published
 
-
-# Conversion
-markdown: kramdown
-highlighter: rouge
-lsi: false
-excerpt_separator: "\n\n"
-incremental: false
-
-
-# Markdown Processing
-kramdown:
-  input: GFM
-  hard_wrap: false
-  auto_ids: true
-  footnote_nr: 1
-  entity_output: as_char
-  toc_levels: 1..6
-  smart_quotes: lsquo,rsquo,ldquo,rdquo
-  enable_coderay: false
-
-
-# Sass/SCSS
-sass:
-  sass_dir: _sass
-  style: compressed # http://sass-lang.com/documentation/file.SASS_REFERENCE.html#output_style
-
-
-# Outputting
-permalink: /:categories/:title/
-paginate: 10 # amount of posts to show
-paginate_path: /page:num/
-timezone: Asia/Seoul # https://en.wikipedia.org/wiki/List_of_tz_database_time_zones
-
-
-# Plugins (previously gems:)
-plugins:
-  - jekyll-paginate
-  - jekyll-sitemap
-  - jekyll-gist
-  - jekyll-feed
-  - jekyll-include-cache
-  - jekyll-optional-front-matter
-  - jekyll-default-layout
-
-
-# Archives
-#  Type
-#  - GitHub Pages compatible archive pages built with Liquid ~> type: liquid (default)
-#  - Jekyll Archives plugin archive pages ~> type: jekyll-archives
-#  Path (examples)
-#  - Archive page should exist at path when using Liquid method or you can
-#    expect broken links (especially with breadcrumbs enabled)
-#  - <base_path>/tags/my-awesome-tag/index.html ~> path: /tags/
-#  - <base_path/categories/my-awesome-category/index.html ~> path: /categories/
-#  - <base_path/my-awesome-category/index.html ~> path: /
-category_archive:
-  type: liquid
-  path: /categories/
-tag_archive:
-  type: liquid
-  path: /tags/
-# https://github.com/jekyll/jekyll-archives
 jekyll-archives:
-  enabled:
-    - categories
-    - tags
+  enabled: [categories, tags]
   layouts:
-    category: archive-taxonomy
-    tag: archive-taxonomy
+    category: category
+    tag: tag
   permalinks:
-    category: /categories/:name/
     tag: /tags/:name/
-
-
-# HTML Compression
-# - http://jch.penibelst.de/
-compress_html:
-  clippings: all
-  ignore:
-    envs: development
-
-
-# Defaults
-defaults:
-  # _posts
-  - scope:
-      path: ""
-      type: posts
-    values:
-      layout: wide
-      author_profile: true
-      read_time: true
-      comments: true
-      share: true
-      related: true
-      # toc: true
-  # Report HTML is embedded by its post; keep only the post in the sitemap.
-  - scope:
-      path: "assets/reports"
-    values:
-      sitemap: false
+    category: /categories/:name/

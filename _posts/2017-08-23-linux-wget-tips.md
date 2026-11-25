@@ -1,5 +1,4 @@
 ---
-layout: posts
 title:  "Linux wget tips"
 date:   2017-08-24 08:47:00 -0700
 categories:  linux

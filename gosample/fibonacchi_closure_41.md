@@ -1,3 +1,8 @@
+---
+# Go Tour exercise kept as plain Markdown, as originally published.
+layout: page
+title: "Go Tour: Fibonacci closure"
+---
 package main
 
 import "fmt"

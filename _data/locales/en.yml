@@ -1,0 +1,4 @@
+# Merged over the theme's _data/locales/en.yml (Jekyll deep-merges theme data).
+# The mobile top bar shows this label for the report layout.
+layout:
+  report: Post
