@@ -1,0 +1,172 @@
+---
+---
+
+/*
+ * Site stylesheet: the theme's own entry (copied from jekyll-theme-chirpy 7.6.0,
+ * assets/css/jekyll-theme-chirpy.scss) plus a small override layer below.
+ * Colors and fonts come from _data/design-tokens.yml.
+ */
+
+{%- assign t = site.data['design-tokens'] %}
+
+@use 'abstracts/variables' with (
+  $theme: '{{ site.theme_mode }}',
+  $font-family-base: #{'{{ t.font.sans }}'},
+  $font-family-heading: #{'{{ t.font.sans }}'}
+);
+
+/* prettier-ignore */
+@use 'main
+{%- if jekyll.environment == 'production' -%}
+  .bundle
+{%- endif -%}
+';
+
+/* append your custom style below */
+
+{% include design-tokens.css %}
+
+/* --- Map the tokens onto Chirpy's variables (both modes) --- */
+
+:root[data-bs-theme],
+:root:not([data-bs-theme]) {
+  --bs-font-sans-serif: var(--bd-font-sans);
+  --bs-body-font-family: var(--bd-font-sans);
+  --bs-font-monospace: var(--bd-font-mono);
+
+  --main-bg: var(--bd-bg);
+  --main-border-color: var(--bd-border);
+  --text-color: var(--bd-ink);
+  --text-muted-color: var(--bd-muted);
+  --text-muted-highlight-color: var(--bd-ink);
+  --heading-color: var(--bd-ink);
+  --label-color: var(--bd-muted);
+  --blockquote-border-color: var(--bd-border);
+  --blockquote-text-color: var(--bd-muted);
+  --link-color: var(--bd-accent-text);
+  --link-underline-color: var(--bd-border);
+  --button-bg: var(--bd-surface);
+  --btn-border-color: var(--bd-border);
+  --btn-backtotop-color: var(--bd-muted);
+  --btn-backtotop-border-color: var(--bd-border);
+  --checkbox-checked-color: var(--bd-accent);
+  --menu-bg: var(--bd-surface);
+  --menu-border-color: var(--bd-border);
+  --menu-active-color: var(--bd-ink);
+  --menu-highlight-bg: var(--bd-surface-soft);
+
+  --site-title-color: var(--bd-ink);
+  --site-subtitle-color: var(--bd-muted);
+  --sidebar-bg: var(--bd-surface-subtle);
+  --sidebar-border-color: var(--bd-border);
+  --sidebar-muted-color: var(--bd-muted);
+  --sidebar-active-color: var(--bd-ink);
+  --sidebar-hover-bg: var(--bd-surface-soft);
+  --sidebar-btn-bg: var(--bd-surface);
+  --sidebar-btn-color: var(--bd-muted);
+  --avatar-border-color: var(--bd-surface);
+
+  --topbar-bg: color-mix(in srgb, var(--bd-bg) 85%, transparent);
+  --topbar-text-color: var(--bd-ink);
+  --search-border-color: var(--bd-border);
+  --search-icon-color: var(--bd-muted);
+  --input-focus-border-color: var(--bd-accent);
+
+  --post-list-text-color: var(--bd-muted);
+  --btn-patinator-text-color: var(--bd-ink);
+  --btn-paginator-hover-color: var(--bd-surface-soft);
+
+  --toc-highlight: var(--bd-accent-text);
+  --btn-share-color: var(--bd-muted);
+  --btn-share-hover-color: var(--bd-accent-text);
+  --card-bg: var(--bd-surface);
+  --card-header-bg: var(--bd-surface-soft);
+  --card-hover-bg: var(--bd-surface-soft);
+  --card-shadow: 0 0 0 1px var(--bd-border);
+  --footnote-target-bg: var(--bd-surface-soft);
+  --tb-odd-bg: var(--bd-surface-subtle);
+  --tb-even-bg: var(--bd-bg);
+  --tb-border-color: var(--bd-border);
+
+  --tag-border: var(--bd-border);
+  --tag-shadow: transparent;
+  --tag-hover: var(--bd-surface-soft);
+  --search-tag-bg: var(--bd-surface-soft);
+  --categories-border: var(--bd-border);
+  --categories-hover-bg: var(--bd-surface-soft);
+  --categories-icon-hover-color: var(--bd-accent-text);
+  --timeline-color: var(--bd-border);
+  --timeline-node-bg: var(--bd-border-strong);
+
+  --language-border-color: var(--bd-border);
+  --highlight-bg-color: var(--bd-surface-subtle);
+  --highlighter-rouge-color: var(--bd-ink);
+  --inline-code-bg: var(--bd-surface-soft);
+  --code-color: var(--bd-ink);
+  --code-header-text-color: var(--bd-muted);
+}
+
+/* Chirpy hard-codes the code block background per mode. */
+.highlight,
+.highlight .w {
+  background-color: var(--highlight-bg-color);
+}
+
+/* --- Typography: one family for Hangul and Latin, heavier headings --- */
+
+h1, h2, h3, h4, h5 {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+h3, h4, h5,
+#post-list .card-title {
+  font-weight: 600;
+}
+
+/* Pretendard at Chirpy's weight 900 is too loud for a calm sidebar. */
+#sidebar .site-title {
+  font-weight: 700;
+  font-size: 1.5rem;
+  letter-spacing: -0.01em;
+}
+
+/* Lato, Oswald and plain sans-serif are hard-coded in a few places. */
+kbd,
+.pagination,
+#topbar-title,
+.tag span,
+#archives .date.day {
+  font-family: var(--bd-font-sans);
+}
+
+/* Korean: break between words, not inside them; long tokens still wrap. */
+.content,
+.post-preview,
+.card-text {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.content {
+  line-height: 1.75;
+}
+
+/* --- Interaction --- */
+
+:root :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--bd-focus) !important;
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

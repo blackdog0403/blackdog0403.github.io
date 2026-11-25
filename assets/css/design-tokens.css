@@ -1,0 +1,6 @@
+---
+# Blog design tokens as CSS custom properties, for the reports in assets/reports/.
+# Source: _data/design-tokens.yml
+sitemap: false
+---
+{% include design-tokens.css %}

@@ -1,0 +1,74 @@
+# Design tokens for the blog and its embedded reports.
+#
+# This file is the single source of truth. It is rendered as CSS custom
+# properties (--bd-<name>) by _includes/design-tokens.css into:
+#   - assets/css/jekyll-theme-chirpy.css  (the blog; mapped onto Chirpy's variables)
+#   - assets/css/design-tokens.css        (for reports in assets/reports/)
+# The report HTML keeps the same values as var() fallbacks so it still works
+# as a standalone file; update both when a value changes.
+#
+# Light/dark switch: the <html> attribute data-bs-theme="light|dark" set by
+# Chirpy (or by the report), else prefers-color-scheme.
+#
+# Contrast (WCAG 2.x) was checked for every text/background pair below:
+#   light  ink on bg 17.6, muted on bg 5.9 / on soft 5.2, good/warn/bad on their -bg 4.5+,
+#          accent-text on bg 5.5 / on soft 4.9, on-accent on accent 4.8
+#   dark   ink on bg 15.7, muted on bg 7.6 / on soft 5.8, good/warn/bad on their -bg 6.1+,
+#          accent-text on bg 6.6 / on soft 5.0, on-accent on accent 6.6
+
+font:
+  # Pretendard covers Hangul and Latin with one metric set; system fonts follow.
+  sans: '"Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", "Segoe UI", Roboto, "Helvetica Neue", sans-serif'
+  # JetBrains Mono has no Hangul; D2Coding (if installed) then the system mono fill in.
+  mono: '"JetBrains Mono", D2Coding, ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace'
+
+radius:
+  sm: 6px
+  md: 8px
+  lg: 12px
+
+motion:
+  fast: 150ms
+  base: 200ms
+
+light:
+  bg: "#FFFFFF" # page
+  surface: "#FFFFFF" # cards, menus
+  surface-subtle: "#F6F8FA" # sidebar, code blocks
+  surface-soft: "#EEF2F6" # chips, table headers, hover
+  ink: "#16191F" # body text and headings
+  muted: "#5A6573" # secondary text
+  border: "#D8DEE4" # dividers (decorative)
+  border-strong: "#828C97" # control outlines, 3:1 on bg and surface-subtle
+  accent: "#0972D3" # brand, focus ring, fills
+  accent-text: "#0869C6" # links and accent text; 4.5:1 on every surface
+  accent-hover: "#065BAA"
+  on-accent: "#FFFFFF"
+  focus: "#0972D3"
+  good: "#1B7A4A"
+  good-bg: "#E4F2EA"
+  warn: "#8A5A00"
+  warn-bg: "#F8EEDB"
+  bad: "#BF3A30"
+  bad-bg: "#F9E6E4"
+
+dark:
+  bg: "#0F1419"
+  surface: "#161C23"
+  surface-subtle: "#1B232C"
+  surface-soft: "#222C37"
+  ink: "#E6EDF3"
+  muted: "#9BA8B5"
+  border: "#2D3843"
+  border-strong: "#6B7886"
+  accent: "#539FE5"
+  accent-text: "#539FE5"
+  accent-hover: "#7DB8EE"
+  on-accent: "#0F1419"
+  focus: "#539FE5"
+  good: "#5CC790"
+  good-bg: "#15291E"
+  warn: "#E2AA48"
+  warn-bg: "#2C2413"
+  bad: "#F17D73"
+  bad-bg: "#2F1B19"
