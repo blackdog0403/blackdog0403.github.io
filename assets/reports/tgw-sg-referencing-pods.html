@@ -7,46 +7,69 @@
 <meta name="description" content="I tested in the Seoul Region whether AWS Transit Gateway security group referencing works with Amazon EKS security groups for Pods (branch ENIs). In strict mode, a rule whose only source was the Pod security group allowed the connection; in standard mode with EXTERNALSNAT=false, the node security group decided instead.">
 <script>
 /* 첫 화면을 그리기 전에 언어와 테마를 정한다. 기본은 영어. ?lang=en|ko 가 localStorage보다 우선한다.
-   블로그 글 안에 iframe으로 들어가면(data-embedded) 제목, 날짜, 홈 링크, 테마 버튼을 숨기고
-   테마 버튼이 없으므로 항상 밝은 테마를 쓴다. */
+   블로그 글 안에 iframe으로 들어가면(data-embedded) 제목, 날짜, 홈 링크, 테마 버튼을 숨긴다.
+   테마: 같은 출처의 블로그 글 안이면 블로그(Chirpy)가 <html>에 다는 data-bs-theme 값을 따르고,
+   MutationObserver로 그 값이 바뀔 때마다 다시 맞춘다. 다른 출처에 들어가 있으면 시스템 설정을 따른다.
+   단독으로 열면 Chirpy와 같은 localStorage 'theme' 값을, 없으면 시스템 설정을 따른다. */
 (function(){
-  var r=document.documentElement, q=null, l=null, t=null, emb=true;
+  var r=document.documentElement, q=null, l=null, t=null, emb=true, host=null;
   try{emb=window.top!==window}catch(e){}
   if(emb)r.setAttribute('data-embedded','');
   try{q=new URLSearchParams(location.search).get('lang')}catch(e){}
-  try{l=localStorage.getItem('blog-lang');t=localStorage.getItem('blog-theme')}catch(e){}
+  try{l=localStorage.getItem('blog-lang');t=localStorage.getItem('theme')}catch(e){}
   var lang=(q==='en'||q==='ko')?q:(l==='ko'?'ko':'en');
   r.setAttribute('data-lang',lang); r.setAttribute('lang',lang);
-  /* Embedded in the light blog theme, where the theme toggle is hidden: always light. */
-  if(emb)r.setAttribute('data-theme','light');
-  else if(t==='dark'||t==='light')r.setAttribute('data-theme',t);
+  function apply(v){if(v==='dark'||v==='light')r.setAttribute('data-bs-theme',v);else r.removeAttribute('data-bs-theme')}
+  if(emb){
+    /* Reading the parent document throws when the parent is another origin. */
+    try{host=window.parent.document.documentElement}catch(e){host=null}
+    if(host){
+      apply(host.getAttribute('data-bs-theme'));
+      new MutationObserver(function(){apply(host.getAttribute('data-bs-theme'))})
+        .observe(host,{attributes:true,attributeFilter:['data-bs-theme']});
+    }
+  }else apply(t);
 })();
 </script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap">
+<!-- 블로그의 디자인 토큰(--bd-*, _data/design-tokens.yml에서 생성). -->
+<link rel="stylesheet" href="/assets/css/design-tokens.css">
 <style>
+/* 색과 글꼴은 블로그 토큰(--bd-*)을 쓴다. var()의 두 번째 값은 같은 토큰 값이라
+   파일만 따로 열어도(토큰 CSS 없이) 같은 모습이 된다. */
 :root{
-  --bg:#f3f5f8; --surface:#ffffff; --ink:#15202b; --muted:#5a6774; --line:#d9e0e7; --soft:#eaf0f7; --code:#eef2f6;
-  --accent:#1d5bb8; --good:#1b7a4a; --warn:#946000; --bad:#bf3a30;
-  --good-bg:#e4f2ea; --warn-bg:#f7eedb; --bad-bg:#f8e5e3;
-  --f-body:"NanumSquareOTF_ac","NanumSquare_ac","NanumSquare","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
-  --f-mono:"D2Coding","SFMono-Regular",Menlo,Consolas,monospace;
+  --bg:var(--bd-bg,#ffffff); --surface:var(--bd-surface,#ffffff); --ink:var(--bd-ink,#16191f); --muted:var(--bd-muted,#5a6573);
+  --line:var(--bd-border,#d8dee4); --soft:var(--bd-surface-soft,#eef2f6); --code:var(--bd-surface-subtle,#f6f8fa);
+  --accent:var(--bd-accent-text,#0869c6); --on-accent:var(--bd-on-accent,#ffffff);
+  --good:var(--bd-good,#1b7a4a); --warn:var(--bd-warn,#8a5a00); --bad:var(--bd-bad,#bf3a30);
+  --good-bg:var(--bd-good-bg,#e4f2ea); --warn-bg:var(--bd-warn-bg,#f8eedb); --bad-bg:var(--bd-bad-bg,#f9e6e4);
+  --f-body:var(--bd-font-sans,"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,system-ui,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif);
+  --f-mono:var(--bd-font-mono,"JetBrains Mono",D2Coding,ui-monospace,SFMono-Regular,Menlo,Consolas,monospace);
+  color-scheme:light;
 }
 @media (prefers-color-scheme: dark){
-  :root:not([data-theme="light"]){
-    --bg:#0e1319; --surface:#151c24; --ink:#e4e9ef; --muted:#98a4b0; --line:#2a3541; --soft:#1b2631; --code:#1d2732;
-    --accent:#86abff; --good:#5cc790; --warn:#e2aa48; --bad:#f17d73;
-    --good-bg:#15291e; --warn-bg:#2c2413; --bad-bg:#2f1b19; color-scheme:dark;
+  :root:not([data-bs-theme]){
+    --bg:var(--bd-bg,#0f1419); --surface:var(--bd-surface,#161c23); --ink:var(--bd-ink,#e6edf3); --muted:var(--bd-muted,#9ba8b5);
+    --line:var(--bd-border,#2d3843); --soft:var(--bd-surface-soft,#222c37); --code:var(--bd-surface-subtle,#1b232c);
+    --accent:var(--bd-accent-text,#539fe5); --on-accent:var(--bd-on-accent,#0f1419);
+    --good:var(--bd-good,#5cc790); --warn:var(--bd-warn,#e2aa48); --bad:var(--bd-bad,#f17d73);
+    --good-bg:var(--bd-good-bg,#15291e); --warn-bg:var(--bd-warn-bg,#2c2413); --bad-bg:var(--bd-bad-bg,#2f1b19); color-scheme:dark;
   }
 }
-:root[data-theme="dark"]{
-  --bg:#0e1319; --surface:#151c24; --ink:#e4e9ef; --muted:#98a4b0; --line:#2a3541; --soft:#1b2631; --code:#1d2732;
-  --accent:#86abff; --good:#5cc790; --warn:#e2aa48; --bad:#f17d73;
-  --good-bg:#15291e; --warn-bg:#2c2413; --bad-bg:#2f1b19; color-scheme:dark;
+:root[data-bs-theme="dark"]{
+  --bg:var(--bd-bg,#0f1419); --surface:var(--bd-surface,#161c23); --ink:var(--bd-ink,#e6edf3); --muted:var(--bd-muted,#9ba8b5);
+  --line:var(--bd-border,#2d3843); --soft:var(--bd-surface-soft,#222c37); --code:var(--bd-surface-subtle,#1b232c);
+  --accent:var(--bd-accent-text,#539fe5); --on-accent:var(--bd-on-accent,#0f1419);
+  --good:var(--bd-good,#5cc790); --warn:var(--bd-warn,#e2aa48); --bad:var(--bd-bad,#f17d73);
+  --good-bg:var(--bd-good-bg,#15291e); --warn-bg:var(--bd-warn-bg,#2c2413); --bad-bg:var(--bd-bad-bg,#2f1b19); color-scheme:dark;
 }
 *{box-sizing:border-box}
 html{background:var(--bg)}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.7;-webkit-font-smoothing:antialiased;word-break:keep-all;overflow-wrap:anywhere}
 a{color:var(--accent);text-decoration:none;text-underline-offset:3px}
 a:hover{text-decoration:underline}
+:where(a,button):focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:2px}
 code{font-family:var(--f-mono);font-size:.9em;background:var(--code);padding:.1em .35em;border-radius:4px}
 .wrap{max-width:1040px;margin:0 auto;padding:0 24px 64px}
 
@@ -58,7 +81,7 @@ html[data-lang="ko"] .l-en, html[data-lang="en"] .l-ko{display:none !important}
 .tog{display:flex;gap:8px}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--surface)}
 .seg button{border:0;background:transparent;color:var(--muted);font:inherit;font-size:13px;padding:5px 12px;cursor:pointer}
-.seg button[aria-pressed="true"]{background:var(--accent);color:var(--surface);font-weight:700}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);font-weight:700}
 
 .masthead{padding:36px 0 24px;border-bottom:1px solid var(--line)}
 .meta-top{display:flex;gap:16px;color:var(--muted);font-size:13px;flex-wrap:wrap}
@@ -123,6 +146,7 @@ footer{margin-top:40px;padding-top:16px;border-top:1px solid var(--line);color:v
 html[data-embedded] .top{justify-content:flex-end;border-bottom:0;padding:8px 0 0}
 html[data-embedded] .top .home, html[data-embedded] #themeSeg, html[data-embedded] .masthead h1, html[data-embedded] .meta-top{display:none}
 html[data-embedded] .masthead{padding-top:12px}
+html[data-embedded] .wrap{padding-left:0;padding-right:0}
 </style>
 </head>
 <body>
@@ -735,10 +759,10 @@ srcaddr      dstaddr     dstport  action
   var root=document.documentElement;
   function put(k,v){try{localStorage.setItem(k,v)}catch(e){}}
   function mark(id,v){var s=document.getElementById(id);if(!s)return;s.querySelectorAll('button').forEach(function(b){b.setAttribute('aria-pressed',b.getAttribute('data-v')===v?'true':'false')})}
-  function curTheme(){var t=root.getAttribute('data-theme');if(t)return t;return matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}
+  function curTheme(){var t=root.getAttribute('data-bs-theme');if(t)return t;return matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}
   mark('langSeg',root.getAttribute('data-lang'));mark('themeSeg',curTheme());
   document.getElementById('langSeg').addEventListener('click',function(e){var v=e.target.closest('button');if(!v)return;v=v.getAttribute('data-v');root.setAttribute('data-lang',v);root.setAttribute('lang',v);mark('langSeg',v);put('blog-lang',v);});
-  document.getElementById('themeSeg').addEventListener('click',function(e){var v=e.target.closest('button');if(!v)return;v=v.getAttribute('data-v');root.setAttribute('data-theme',v);mark('themeSeg',v);put('blog-theme',v)});
+  document.getElementById('themeSeg').addEventListener('click',function(e){var v=e.target.closest('button');if(!v)return;v=v.getAttribute('data-v');root.setAttribute('data-bs-theme',v);mark('themeSeg',v);put('theme',v)});
   document.querySelectorAll('.snippet .copy').forEach(function(b){b.addEventListener('click',function(){var c=b.closest('.snippet').querySelector('code').innerText;navigator.clipboard.writeText(c).then(function(){b.classList.add('copied');setTimeout(function(){b.classList.remove('copied')},1500)})})});
 })();
 </script>
