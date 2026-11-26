@@ -3,13 +3,15 @@ groups for Pods" and puts them into the report.
 
     python3 tools/diagrams/build_tgw_sgref.py
 
-Writes assets/reports/tgw-sg-referencing-pods-assets/:
+Writes the published page
+    assets/reports/tgw-sg-referencing-pods-assets/fig1-detailed.html
+                           Figure 1, detailed, as a standalone page (?lang=en|ko, light/dark)
+copies the kit block and the four figures into assets/reports/tgw-sg-referencing-pods.html
+between the <!-- bdk:NAME --> ... <!-- /bdk:NAME --> markers, and keeps a copy of those blocks in
+tools/diagrams/out/tgw-sg-referencing-pods/ (not published; tools/ is excluded from the site):
     kit.html               kit <style> and sprite (icons, arrowheads), once per page
     fig1.en.html / .ko     Figure 1, concept (wide + phone layout), one per language block
     fig2.en.html / .ko     Figure 2, strict vs standard mode (wide + phone layout)
-    fig1-detailed.html     Figure 1, detailed, as a standalone page (?lang=en|ko, light/dark)
-and copies the kit block and the four figures into assets/reports/tgw-sg-referencing-pods.html
-between the <!-- bdk:NAME --> ... <!-- /bdk:NAME --> markers.
 """
 import re
 from pathlib import Path
@@ -19,7 +21,8 @@ from kit import attach, group, icon, legend_icon, legend_line, lines, mark, num,
 
 REPO = Path(__file__).resolve().parents[2]
 REPORT = REPO / "assets/reports/tgw-sg-referencing-pods.html"
-OUT = REPO / "assets/reports/tgw-sg-referencing-pods-assets"
+PAGES = REPO / "assets/reports/tgw-sg-referencing-pods-assets"  # published
+FRAGS = Path(__file__).resolve().parent / "out" / "tgw-sg-referencing-pods"  # build fragments, not published
 POST_URL = "/networking/tgw-sg-referencing-pods/"
 
 POD, ENI, TGW = "k8s-pod.svg", "Res_Amazon-VPC_Elastic-Network-Interface_48.svg", "Arch_AWS-Transit-Gateway_48.svg"
@@ -114,7 +117,8 @@ def fig1_detailed():
     s += path("M234,198 L308,198", "ok") + num(270, 198, 1, "ok")
     s += path("M234,350 L300,350", "deny") + num(270, 350, 2, "deny")
     s += path("M466,228 L542,228", "ok")
-    s += path("M474,356 L526,356 L526,240 L542,240", "deny")
+    # x=512 keeps the vertical left of the "Attachment A" labels (they start at about x=517).
+    s += path("M474,356 L512,356 L512,240 L542,240", "deny")
     s += path("M586,234 L664,234", "route") + path("M724,234 L802,234", "route") + path("M846,234 L910,234", "route")
     s += t(694, 178, "same route for", "세 테스트 모두", 10.5, 400, "muted", "middle")
     s += t(694, 192, "tests 1–3", "같은 경로", 10.5, 400, "muted", "middle")
@@ -395,6 +399,8 @@ h1{{font-size:20px;line-height:1.4;margin:20px 0 12px}}
 .fig svg.bdk{{min-width:1200px}}
 .cap{{font-size:13px;color:var(--muted);margin:8px 0 0}}
 @media (max-width:640px){{.wrap{{padding:0 16px 32px}} h1{{font-size:18px}}}}
+/* Without JavaScript the buttons do nothing, so hide them. */
+@media (scripting:none){{.tog{{display:none}}}}
 </style>
 <style>
 {css}
@@ -452,7 +458,8 @@ def inject(text, name, content):
 
 
 def main():
-    OUT.mkdir(parents=True, exist_ok=True)
+    PAGES.mkdir(parents=True, exist_ok=True)
+    FRAGS.mkdir(parents=True, exist_ok=True)
     written = {}
 
     # report: one kit block, per-language copies of the figures
@@ -468,10 +475,12 @@ def main():
     # detailed Figure 1 page (bilingual, switches in place)
     kit.reset()
     fig = fig1_detailed()
-    written["fig1-detailed.html"] = DETAILED_PAGE.format(css=kit.css(), sprite=kit.sprite(), fig=fig, post=POST_URL,
-                                                         cap_en=CAP1D_EN, cap_ko=CAP1D_KO, lang_script=kit.LANG_SCRIPT)
+    detailed = PAGES / "fig1-detailed.html"
+    detailed.write_text(DETAILED_PAGE.format(css=kit.css(), sprite=kit.sprite(), fig=fig, post=POST_URL,
+                                             cap_en=CAP1D_EN, cap_ko=CAP1D_KO, lang_script=kit.LANG_SCRIPT) + "\n",
+                        encoding="utf-8")
     for name, body in written.items():
-        (OUT / name).write_text(body + "\n", encoding="utf-8")
+        (FRAGS / name).write_text(body + "\n", encoding="utf-8")
 
     rep = REPORT.read_text(encoding="utf-8")
     rep = inject(rep, "css", f"<style>\n{css}\n</style>")
@@ -480,9 +489,8 @@ def main():
         rep = inject(rep, n, written[f"{n}.html"])
     REPORT.write_text(rep, encoding="utf-8")
 
-    for name in sorted(written):
-        print(f"{(OUT / name).relative_to(REPO)}  {(OUT / name).stat().st_size:,} B")
-    print(f"{REPORT.relative_to(REPO)}  {REPORT.stat().st_size:,} B")
+    for f in [FRAGS / n for n in sorted(written)] + [detailed, REPORT]:
+        print(f"{f.relative_to(REPO)}  {f.stat().st_size:,} B")
 
 
 if __name__ == "__main__":

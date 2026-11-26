@@ -246,6 +246,12 @@ def _vars(mode):
     return ";".join(v)
 
 
+# A .bdk-resp box shows its wide SVG only when the box is at least this wide, else the narrow one.
+# Wide figures are 800-820 units wide with 12-unit text, so at 760 px their smallest text renders at
+# about 11 px (820 -> 11.1 px, 800 -> 11.4 px). Below that the narrow layout keeps text at 11 px or more.
+WIDE_MIN = 760
+
+
 def css():
     """Kit stylesheet (class-scoped). Responsive pairs: put a wide and a narrow <svg> in a .bdk-resp box."""
     r = f"""
@@ -281,7 +287,7 @@ svg.bdk{{display:block;width:100%;height:auto}}
 html[data-lang="ko"] .bdk .l-en,html:not([data-lang="ko"]) .bdk .l-ko{{display:none}}
 .bdk-resp{{container-type:inline-size}}
 .bdk-resp>svg.bdk-narrow{{display:none}}
-@container (max-width: 560px){{.bdk-resp>svg.bdk-wide{{display:none}}.bdk-resp>svg.bdk-narrow{{display:block;max-width:420px;margin:0 auto}}}}
+@container (max-width: {WIDE_MIN - 0.02}px){{.bdk-resp>svg.bdk-wide{{display:none}}.bdk-resp>svg.bdk-narrow{{display:block;max-width:420px;margin:0 auto}}}}
 """
     return re.sub(r"\n\s*", "\n", r).strip()
 

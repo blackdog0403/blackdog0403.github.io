@@ -1,6 +1,6 @@
 # Blog diagram kit
 
-Inline SVG figures for blog posts and reports. They follow the blog's light/dark mode and the EN/KO switch with CSS only. `tools/` is in the Jekyll `exclude` list, so nothing here is published.
+Inline SVG figures for blog posts and reports. They follow the blog's light/dark mode and the EN/KO switch with CSS only. `tools/` is in the Jekyll `exclude` list, so nothing under `tools/` is published, including the build fragments in `out/`.
 
 ## Run
 
@@ -8,18 +8,24 @@ Inline SVG figures for blog posts and reports. They follow the blog's light/dark
 python3 tools/diagrams/build_tgw_sgref.py
 ```
 
-Python 3 only, no packages. This one command rebuilds every figure of the TGW security group referencing post into `assets/reports/tgw-sg-referencing-pods-assets/`:
+Python 3 only, no packages. This one command rebuilds every figure of the TGW security group referencing post. It writes two published files:
 
-| File | What it is |
+| Published file | What it is |
+|---|---|
+| `assets/reports/tgw-sg-referencing-pods.html` | The report. The script replaces the kit block and the four figures between the `<!-- bdk:NAME -->` and `<!-- /bdk:NAME -->` markers and leaves the rest alone |
+| `assets/reports/tgw-sg-referencing-pods-assets/fig1-detailed.html` | Figure 1, detailed, as a standalone page (`?lang=en\|ko`, light/dark) |
+
+It also writes a copy of each injected block to `tools/diagrams/out/tgw-sg-referencing-pods/`, so a figure change shows up as a readable diff. These fragments are not published:
+
+| Fragment | What it is |
 |---|---|
 | `kit.html` | Kit `<style>` and sprite (icons and arrowheads). One copy per page |
 | `fig1.en.html`, `fig1.ko.html` | Figure 1, concept: a wide SVG plus a phone SVG |
 | `fig2.en.html`, `fig2.ko.html` | Figure 2, strict vs standard mode: a wide SVG plus a phone SVG |
-| `fig1-detailed.html` | Figure 1, detailed, as a standalone page (`?lang=en\|ko`, light/dark) |
 
-The script also copies the kit block and the four figures into `assets/reports/tgw-sg-referencing-pods.html`, between the `<!-- bdk:NAME -->` and `<!-- /bdk:NAME -->` markers. Edit the figures in the build script and never in the report. Rebuild after changing `_data/design-tokens.yml` or an icon.
+Edit the figures in the build script and never in the report. Rebuild after changing `_data/design-tokens.yml` or an icon.
 
-For a new post, copy `build_tgw_sgref.py`, keep `kit.py` shared, and add the same markers to the new report.
+For a new post, copy `build_tgw_sgref.py`, keep `kit.py` shared, add the same markers to the new report, and write the fragments to a new folder under `out/`.
 
 ## Files
 
@@ -38,4 +44,4 @@ For a new post, copy `build_tgw_sgref.py`, keep `kit.py` shared, and add the sam
 - **Accessibility.** Every figure SVG has `role="img"` and an `aria-label` plus `<title>` in its language. A bilingual SVG carries `data-label-en`/`data-label-ko`, and `LANG_SCRIPT` swaps the label when `data-lang` changes. Color is never the only signal:
   - Allowed: a solid line and a check badge.
   - Blocked: a dashed line, a stop bar, a cross badge and a dashed box.
-- **Density.** The figure in the post body is the concept version. At the 780 px post column, no text renders under about 11 px: use at least 12 px in an 800 px wide viewBox. Give it a phone layout by putting a `bdk-wide` and a `bdk-narrow` SVG in a `.bdk-resp` box; a container query switches them below 560 px. Link the detailed version from under the figure as a standalone page. It may use smaller text and scrolls sideways on phones.
+- **Density.** The figure in the post body is the concept version. No text may render under 11 px. Give each figure a wide and a phone layout: put a `bdk-wide` and a `bdk-narrow` SVG in a `.bdk-resp` box. A container query shows the wide SVG only when the box is at least `WIDE_MIN` (760 px) wide, so a wide viewBox of 800-820 units with text of at least 12 units never renders under about 11 px. Below 760 px the narrow SVG (360 units wide, text of at least 12 units, at most 420 px wide) is shown. Link the detailed version from under the figure as a standalone page. It may use smaller text and scrolls sideways on phones.

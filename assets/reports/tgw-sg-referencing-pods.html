@@ -129,6 +129,8 @@ pre code{background:none;padding:0}
 footer{margin-top:40px;padding-top:16px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
 @media (max-width:640px){h1{font-size:24px} h2{font-size:19px} .wrap{padding:0 16px 48px}}
 @media print{.top{display:none} body{background:#fff}}
+/* JavaScript가 꺼져 있으면 언어·테마 버튼이 동작하지 않으므로 숨긴다. */
+@media (scripting:none){.tog{display:none}}
 /* iframe 안: 블로그 글이 제목과 날짜를 보여 주므로 반복하지 않는다. 언어 버튼만 남긴다. */
 html[data-embedded] .top{justify-content:flex-end;border-bottom:0;padding:8px 0 0}
 html[data-embedded] .top .home, html[data-embedded] #themeSeg, html[data-embedded] .masthead h1, html[data-embedded] .meta-top{display:none}
@@ -170,7 +172,7 @@ svg.bdk{display:block;width:100%;height:auto}
 html[data-lang="ko"] .bdk .l-en,html:not([data-lang="ko"]) .bdk .l-ko{display:none}
 .bdk-resp{container-type:inline-size}
 .bdk-resp>svg.bdk-narrow{display:none}
-@container (max-width: 560px){.bdk-resp>svg.bdk-wide{display:none}.bdk-resp>svg.bdk-narrow{display:block;max-width:420px;margin:0 auto}}
+@container (max-width: 759.98px){.bdk-resp>svg.bdk-wide{display:none}.bdk-resp>svg.bdk-narrow{display:block;max-width:420px;margin:0 auto}}
 </style>
 <!-- /bdk:css -->
 </head>
