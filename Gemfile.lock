@@ -177,7 +177,7 @@ PLATFORMS
 
 DEPENDENCIES
   jekyll-redirect-from (~> 0.16)
-  jekyll-theme-chirpy (~> 7.6)
+  jekyll-theme-chirpy (~> 7.6.0)
   webrick (~> 1.8)
 
 CHECKSUMS

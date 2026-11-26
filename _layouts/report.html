@@ -66,6 +66,15 @@ layout: post
       try { return decodeURIComponent(h); } catch (e) { return h; }
     }
 
+    /* Section ids carry the language (#en-s6, #ko-s6). Point the hash at the language the report shows, so ?lang=ko#en-s6 lands on ko-s6. */
+    function langId(d, id) {
+      var m = /^(en|ko)-(.+)$/.exec(id);
+      var cur = d.documentElement.getAttribute('data-lang');
+      if (!m || (cur !== 'en' && cur !== 'ko') || m[1] === cur) return id;
+      var other = cur + '-' + m[2];
+      return d.getElementById(other) ? other : id;
+    }
+
     function doc() {
       try { return frame.contentDocument; } catch (e) { return null; }
     }
@@ -111,7 +120,7 @@ layout: post
 
       /* Forward the post page's #hash to the report: scroll to that section. */
       var id = hashId();
-      if (id && fitted) scrollToTarget(d, id);
+      if (id && fitted) scrollToTarget(d, langId(d, id));
 
       /* The iframe does not scroll itself, so handle in-page links in the parent, and open other links in the top window instead of inside the frame. */
       d.addEventListener('click', function (e) {
