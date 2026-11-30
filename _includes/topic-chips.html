@@ -1,0 +1,37 @@
+{%- comment -%}
+  Topic chips above the post list: one link per top-level category, with its
+  post count, to the category page that jekyll-archives generates.
+  "Top-level" and the count follow Chirpy 7.6.0 _layouts/categories.html, so the
+  chips match the Categories tab. Sorted by post count, then by name.
+  Usage: {% include topic-chips.html lang=lang %}
+{%- endcomment -%}
+{%- assign _tc_keys = '' | split: '' -%}
+{%- for category in site.categories -%}
+  {%- assign _tc_name = category | first -%}
+  {%- assign _tc_posts = category | last -%}
+  {%- assign _tc_first = _tc_posts | first -%}
+  {%- if _tc_name == _tc_first.categories[0] -%}
+    {%- capture _tc_key %}{{ 1000 | minus: _tc_posts.size }}|{{ _tc_name }}{% endcapture -%}
+    {%- assign _tc_keys = _tc_keys | push: _tc_key -%}
+  {%- endif -%}
+{%- endfor -%}
+{%- assign _tc_keys = _tc_keys | sort_natural -%}
+{%- assign _tc_measure = site.data.locales[include.lang].categories.post_measure -%}
+{%- if _tc_keys.size > 0 -%}
+<nav class="topic-chips" aria-label="{{ site.data.locales[include.lang].tabs.categories | default: 'Categories' }}">
+  <ul>
+    {%- for _tc_key in _tc_keys -%}
+      {%- assign _tc_name = _tc_key | split: '|' | last -%}
+      {%- assign _tc_size = site.categories[_tc_name] | size -%}
+      {%- capture _tc_url %}/categories/{{ _tc_name | slugify | url_encode }}/{% endcapture %}
+    <li>
+      <a class="topic-chip" href="{{ _tc_url | relative_url }}">
+        <span class="topic-chip-name">{{ _tc_name }}</span>
+        <span class="topic-chip-count">{{ _tc_size }}<span class="topic-chip-sr">
+          {% if _tc_size > 1 %}{{ _tc_measure.plural | default: _tc_measure }}{% else %}{{ _tc_measure.singular | default: _tc_measure }}{% endif %}</span></span>
+      </a>
+    </li>
+    {%- endfor %}
+  </ul>
+</nav>
+{%- endif -%}

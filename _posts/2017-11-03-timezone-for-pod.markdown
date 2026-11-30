@@ -1,6 +1,8 @@
 ---
 title: "Timezone for pod"
 date: "2017-11-03 11:14"
+# No category (adding one would change the URL); pick the list icon directly.
+icon: kubernetes
 classes: wide
 ---
 

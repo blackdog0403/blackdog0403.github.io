@@ -22,6 +22,10 @@ bundle exec jekyll serve --host 127.0.0.1
 | `_tabs/` | Sidebar pages: categories, tags, archives, about. `/category/` and `/year-archive/` redirect to them. |
 | `_layouts/report.html` | Post layout that embeds a self-contained report from `assets/reports/` in an auto-sized iframe. |
 | `assets/reports/` | Standalone HTML reports. They follow the blog's light/dark mode when embedded. |
+| `_layouts/home.html` | Override of Chirpy 7.6.0 `_layouts/home.html` (post list). Adds the topic chips and the title icons; the changes are marked `blog:`. Re-sync on theme upgrades. |
+| `_includes/topic-chips.html` | Category chips with post counts above the post list (home and `/pageN/`). Same top-level rule and counts as the Categories tab. |
+| `_includes/post-icon.html`, `_data/post-icons.yml` | Icon left of each post title in the post list: the post's `icon:`, else its first category's icon, else the default. |
+| `assets/img/icons/aws/` | Official AWS Architecture Icons (48 px SVG), unchanged copies from `tools/diagrams/icons/`. |
 | `_data/design-tokens.yml` | Colors and fonts for the blog and the reports, output as `--bd-*` CSS variables. |
 | `assets/css/jekyll-theme-chirpy.scss` | Theme stylesheet entry plus the small override layer that applies the tokens. |
 | `gosample/` | Go Tour exercises, published as plain pages. |
@@ -31,5 +35,11 @@ bundle exec jekyll serve --host 127.0.0.1
 
 - Mermaid diagrams: add `mermaid: true` to the post front matter and use a
   ```` ```mermaid ```` code block. Diagrams switch with the light/dark mode.
+- Post list icon: optional `icon:` in the front matter, a name from
+  `_data/post-icons.yml` (`icon: aws-transit-gateway`), Font Awesome classes
+  (`icon: fab fa-docker`) or an image path. Without it the post uses its
+  first category's icon. For an AWS service, copy the official 48 px SVG from
+  `tools/diagrams/icons/` to `assets/img/icons/aws/` unchanged and add it to
+  `icons:`.
 - Report posts: `layout: report`, `report_src: /assets/reports/<file>.html`,
   `toc: false`. The post body is a short summary for the feed and no-JS readers.

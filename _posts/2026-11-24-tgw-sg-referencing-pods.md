@@ -4,6 +4,8 @@ title: "Transit Gateway security group referencing works with security groups fo
 title_ko: "Transit Gateway 보안 그룹 참조는 Pod 보안 그룹에서도 동작합니다"
 date: 2026-11-24 18:00:00 +0900
 categories: networking
+# Post list icon, see _data/post-icons.yml.
+icon: aws-transit-gateway
 tags: [Transit Gateway, Security group referencing, Amazon EKS, Security groups for Pods, Amazon VPC CNI]
 report_src: /assets/reports/tgw-sg-referencing-pods.html
 read_time: false

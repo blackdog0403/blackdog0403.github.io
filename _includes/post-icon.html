@@ -1,0 +1,34 @@
+{%- comment -%}
+  Decorative icon left of a post title in the post list.
+  Usage: {% include post-icon.html post=post %}
+  Resolution and icon sources: _data/post-icons.yml.
+  The card title is the link text, so the icon is hidden from assistive tech.
+{%- endcomment -%}
+{%- assign _pi = site.data['post-icons'] -%}
+{%- assign _pi_key = include.post.icon -%}
+{%- assign _pi_icon = _pi.icons[_pi_key] -%}
+{%- assign _pi_fa = nil -%}
+{%- assign _pi_src = nil -%}
+{%- if _pi_icon -%}
+  {%- assign _pi_fa = _pi_icon.fa -%}
+  {%- assign _pi_src = _pi_icon.src -%}
+{%- elsif _pi_key contains 'fa-' -%}
+  {%- assign _pi_fa = _pi_key -%}
+{%- elsif _pi_key contains '/' -%}
+  {%- assign _pi_src = _pi_key -%}
+{%- else -%}
+  {%- assign _pi_cat = include.post.categories | first | slugify -%}
+  {%- assign _pi_name = _pi.categories[_pi_cat] | default: _pi.default -%}
+  {%- assign _pi_icon = _pi.icons[_pi_name] -%}
+  {%- assign _pi_fa = _pi_icon.fa -%}
+  {%- assign _pi_src = _pi_icon.src -%}
+{%- endif -%}
+{%- if _pi_src -%}
+  {%- comment -%}
+    A CSS background, not <img>: Chirpy's refactor-content.html wraps every
+    <img> on the home layout in a preview-image box.
+  {%- endcomment -%}
+  <span class="post-icon post-icon-img" aria-hidden="true" style="background-image: url('{{ _pi_src | relative_url }}')"></span>
+{%- elsif _pi_fa -%}
+  <span class="post-icon post-icon-fa" aria-hidden="true"><i class="{{ _pi_fa }} fa-fw"></i></span>
+{%- endif -%}
