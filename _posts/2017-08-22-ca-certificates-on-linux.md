@@ -2,6 +2,7 @@
 title:  "CA certificate on linux"
 date:   2017-08-23 09:53:00 -0700
 categories:  kubernetes
+tags: [TLS certificates, Linux, Ubuntu, CentOS]
 classes: wide
 ---
 

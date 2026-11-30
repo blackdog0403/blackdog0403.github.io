@@ -2,6 +2,7 @@
 title: "Apache2-utils usage for performance test"
 date: "2018-04-29 10:31"
 categories:  linux
+tags: [Apache Bench, Performance testing, Linux, Ubuntu]
 classes: wide
 ---
 

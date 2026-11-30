@@ -2,6 +2,7 @@
 title:  "Mac os sierra dns reset"
 date:   2017-09-03 08:47:00 -0700
 categories:  linux
+tags: [Linux, Shell, grep, find]
 classes: wide
 ---
 

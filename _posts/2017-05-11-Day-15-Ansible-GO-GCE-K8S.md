@@ -2,6 +2,7 @@
 title:  "Ansible Trouble shooting guide"
 date:   2017-05-11 19:35:00 -0700
 categories:  ansible
+tags: [Ansible, SSH, Ubuntu, Vagrant, User management]
 classes: wide
 ---
 ## Ansible Trouble shooting guide

@@ -2,6 +2,7 @@
 title:  "맥용 개발 환경 셋업하기 - iTerm2 + zsh + oh-my-zsh"
 date:   2017-05-04 10:51:00 -0700
 categories: mac
+tags: [macOS, Shell, zsh, iTerm2]
 classes: wide
 ---
 

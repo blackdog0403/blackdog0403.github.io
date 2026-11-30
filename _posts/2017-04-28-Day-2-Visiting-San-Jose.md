@@ -2,6 +2,7 @@
 title:  "산호세 SDSRA 방문기 및 샌프란시스코 산책하기"
 date:   2017-05-10 23:19:12 -0700
 categories: GEP
+tags: [Travel, San Jose, San Francisco, Samsung CNCT]
 classes: wide
 ---
 

@@ -2,6 +2,7 @@
 title: "Create Configmap"
 date: "2018-01-12 10:39"
 categories:  kubernetes
+tags: [Kubernetes, kubectl, ConfigMap]
 classes: wide
 ---
 
