@@ -17,6 +17,21 @@ Gateway with security group referencing turned on.
 
 Results and the target's VPC Flow Logs are written to `results/`.
 
+The post names each test by its number and a short alias. The scripts print
+their own labels; this table maps them:
+
+| Number | Alias in the post | What the script prints |
+|--------|-------------------|------------------------|
+| Test 1 | Pod with sg-pod | `run-tests.sh`: `== <time> test 1 (sg-pod, branch ENI)`, then `test 1: OK (HTTP 200)` |
+| Test 2 | Pod without a Pod SG | `run-tests.sh`: `== <time> test 2 (no SGPP, node SG)`, then `test 2: FAIL (timeout)` |
+| Test 3 | Referencing turned off | `run-tests.sh`: `== test 3 (SG referencing disabled on attachment A)`, then `test 3: FAIL (timeout)` |
+| Test 3 restore | Referencing turned back on | `run-tests.sh`: `== restore`, then `test 1 after re-enable: OK (HTTP 200)` |
+| Test 4a | Standard mode, sg-pod rule only | `run-test4.sh`: `== <time> 4a: sg-db allows sg-pod only`, then `4a with-sg: FAIL (timeout)` |
+| Test 4b | Standard mode, node SG rule added | `run-test4.sh`: `== <time> 4b: sg-db also allows node SG`, then `4b with-sg: OK (HTTP 200)` and `4b no-sg: OK (HTTP 200)` |
+
+The results shown are the ones from the post; each probe line prints
+`OK (HTTP 200)`, `FAIL (timeout)`, `FAIL (exec error)` or `FAIL (HTTP <code>)`.
+
 ## What it creates
 
 - **VPC A** (`10.50.0.0/16`): EKS cluster (Kubernetes 1.35) with a private-only
