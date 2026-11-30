@@ -8,6 +8,10 @@ layout: default
   1. Topic chips above #post-list (_includes/topic-chips.html).
   2. An icon left of each card title (_includes/post-icon.html); the title
      and the icon share a .card-title-row wrapper.
+  3. Up to 4 tag chips after the meta (_includes/card-tags.html). Links must
+     not nest, so the card is a <div class="post-preview"> instead of an <a>,
+     and the post link is on the title, stretched over the card by CSS
+     (.post-link::after) with the tag links above it.
   Re-sync on theme upgrades.
 {%- endcomment -%}
 
@@ -61,7 +65,8 @@ layout: default
 <div id="post-list" class="flex-grow-1 px-xl-1">
   {% for post in posts %}
     <article class="card-wrapper card">
-      <a href="{{ post.url | relative_url }}" class="post-preview row g-0 flex-md-row-reverse">
+      <!-- blog: a <div>, not an <a>; the link is .post-link on the title -->
+      <div class="post-preview row g-0 flex-md-row-reverse">
         {% assign card_body_col = '12' %}
 
         {% if post.image %}
@@ -109,7 +114,9 @@ layout: default
             <!-- blog: icon left of the title -->
             <div class="card-title-row my-2 mt-md-0">
               {% include post-icon.html post=post %}
-              <h1 class="card-title">{{ post.title }}</h1>
+              <h1 class="card-title">
+                <a class="post-link" href="{{ post.url | relative_url }}">{{ post.title }}</a>
+              </h1>
             </div>
 
             <div class="card-text content mt-0 mb-3">
@@ -142,10 +149,13 @@ layout: default
               {% endif %}
             </div>
             <!-- .post-meta -->
+
+            <!-- blog: tag chips -->
+            {% include card-tags.html tags=post.tags lang=lang %}
           </div>
           <!-- .card-body -->
         </div>
-      </a>
+      </div>
     </article>
   {% endfor %}
 </div>

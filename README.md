@@ -22,7 +22,8 @@ bundle exec jekyll serve --host 127.0.0.1
 | `_tabs/` | Sidebar pages: categories, tags, archives, about. `/category/` and `/year-archive/` redirect to them. |
 | `_layouts/report.html` | Post layout that embeds a self-contained report from `assets/reports/` in an auto-sized iframe. |
 | `assets/reports/` | Standalone HTML reports. They follow the blog's light/dark mode when embedded. |
-| `_layouts/home.html` | Override of Chirpy 7.6.0 `_layouts/home.html` (post list). Adds the topic chips and the title icons; the changes are marked `blog:`. Re-sync on theme upgrades. |
+| `_layouts/home.html` | Override of Chirpy 7.6.0 `_layouts/home.html` (post list). Adds the topic chips, the title icons and the card tag chips; the changes are marked `blog:`. The card is a `<div>` and the post link is on the title, stretched over the card, so the tag links are not nested in it. Re-sync on theme upgrades. |
+| `_includes/card-tags.html` | Up to 4 tag chips per post-list card, linking to `/tags/<slug>/`. |
 | `_includes/topic-chips.html` | Category chips with post counts above the post list (home and `/pageN/`). Same top-level rule and counts as the Categories tab. |
 | `_includes/post-icon.html`, `_data/post-icons.yml` | Icon left of each post title in the post list: the post's `icon:`, else its first category's icon, else the default. |
 | `assets/img/icons/aws/` | Official AWS Architecture Icons (48 px SVG), unchanged copies from `tools/diagrams/icons/`. |
@@ -33,6 +34,8 @@ bundle exec jekyll serve --host 127.0.0.1
 
 ## Writing
 
+- Tags: 3 to 5 per post from `tools/tag-vocabulary.md` (not published); add
+  new names there. The post list card shows the first 4.
 - Mermaid diagrams: add `mermaid: true` to the post front matter and use a
   ```` ```mermaid ```` code block. Diagrams switch with the light/dark mode.
 - Post list icon: optional `icon:` in the front matter, a name from
