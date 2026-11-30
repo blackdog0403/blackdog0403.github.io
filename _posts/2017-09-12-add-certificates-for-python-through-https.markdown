@@ -4,6 +4,8 @@ date: "2017-09-12 10:25"
 categories: [python, linux]
 # Published under "python," when the category was a comma-separated string; keep that URL.
 permalink: /python,/linux/add-certificates-for-python-through-https/
+# Disqus thread key from the old site; keeps existing comments attached.
+disqus_identifier: "/python,/linux/add-certificates-for-python-through-https"
 tags: [Python, pip, TLS certificates, Linux]
 classes: wide
 ---
