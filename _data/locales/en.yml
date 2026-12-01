@@ -2,3 +2,12 @@
 # The mobile top bar shows this label for the report layout.
 layout:
   report: Post
+
+# Footer tooltip: posts are CC BY 4.0 (Chirpy's per-post line stays as is),
+# code is MIT, and third-party icons keep their own terms.
+copyright:
+  verbose: >-
+    Except where otherwise noted, the blog posts on this site are licensed
+    under the Creative Commons Attribution 4.0 International (CC BY 4.0) License by the author.
+    Code in this site's repository is licensed under the MIT License.
+    AWS Architecture Icons and Kubernetes icons remain under their owners' terms.

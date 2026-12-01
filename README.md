@@ -47,3 +47,9 @@ bundle exec jekyll serve --host 127.0.0.1
   `icons:`.
 - Report posts: `layout: report`, `report_src: /assets/reports/<file>.html`,
   `toc: false`. The post body is a short summary for the feed and no-JS readers.
+
+## License
+
+- Blog posts and reports (`_posts/`, `assets/reports/`): [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), unless a post says otherwise.
+- Code (`demos/`, `tools/`, and the site's own layouts, includes and styles): MIT, see [LICENSE.txt](LICENSE.txt).
+- Third-party parts keep their own terms: the [Chirpy](https://github.com/cotes2020/jekyll-theme-chirpy) theme (MIT), [AWS Architecture Icons](https://aws.amazon.com/architecture/icons/) (AWS terms), and Kubernetes icons ([CC BY 4.0](https://github.com/kubernetes/community/tree/master/icons)).
