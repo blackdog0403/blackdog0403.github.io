@@ -122,9 +122,11 @@ assets:
     env:
 
 pwa:
-  enabled: true # The option for PWA feature (installable)
+  # Off: no service worker, so edits show up right away. The site never shipped
+  # one, so no purge step is needed.
+  enabled: false # The option for PWA feature (installable)
   cache:
-    enabled: true # The option for PWA offline cache
+    enabled: false # The option for PWA offline cache
     deny_paths:
 
 paginate: 10
