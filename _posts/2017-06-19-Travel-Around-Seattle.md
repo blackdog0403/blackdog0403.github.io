@@ -1,8 +1,8 @@
 ---
-layout: posts
 title:  "Travel around Seattle - vol.1"
 date:   2017-07-07 14:35:00 -0700
 categories: GEP
+tags: [Travel, Seattle, Coffee, Craft beer]
 classes: wide
 ---
 

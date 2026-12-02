@@ -1,0 +1,370 @@
+---
+---
+
+/*
+ * Site stylesheet: the theme's own entry (copied from jekyll-theme-chirpy 7.6.0,
+ * assets/css/jekyll-theme-chirpy.scss) plus a small override layer below.
+ * Colors and fonts come from _data/design-tokens.yml.
+ * The copied entry is MIT License, Copyright (c) 2019 Cotes Chung; see
+ * "Third-party notices" in LICENSE.txt.
+ */
+
+{%- assign t = site.data['design-tokens'] %}
+
+@use 'abstracts/variables' with (
+  $theme: '{{ site.theme_mode }}',
+  $font-family-base: #{'{{ t.font.sans }}'},
+  $font-family-heading: #{'{{ t.font.sans }}'}
+);
+
+/* prettier-ignore */
+@use 'main
+{%- if jekyll.environment == 'production' -%}
+  .bundle
+{%- endif -%}
+';
+
+/* append your custom style below */
+
+{% include design-tokens.css %}
+
+/* --- Map the tokens onto Chirpy's variables (both modes) --- */
+
+:root[data-bs-theme],
+:root:not([data-bs-theme]) {
+  --bs-font-sans-serif: var(--bd-font-sans);
+  --bs-body-font-family: var(--bd-font-sans);
+  --bs-font-monospace: var(--bd-font-mono);
+
+  --main-bg: var(--bd-bg);
+  --main-border-color: var(--bd-border);
+  --text-color: var(--bd-ink);
+  --text-muted-color: var(--bd-muted);
+  --text-muted-highlight-color: var(--bd-ink);
+  --heading-color: var(--bd-ink);
+  --label-color: var(--bd-muted);
+  --blockquote-border-color: var(--bd-border);
+  --blockquote-text-color: var(--bd-muted);
+  --link-color: var(--bd-accent-text);
+  --link-underline-color: var(--bd-border);
+  --button-bg: var(--bd-surface);
+  --btn-border-color: var(--bd-border);
+  --btn-backtotop-color: var(--bd-muted);
+  --btn-backtotop-border-color: var(--bd-border);
+  --checkbox-checked-color: var(--bd-accent);
+  --menu-bg: var(--bd-surface);
+  --menu-border-color: var(--bd-border);
+  --menu-active-color: var(--bd-ink);
+  --menu-highlight-bg: var(--bd-surface-soft);
+
+  --site-title-color: var(--bd-ink);
+  --site-subtitle-color: var(--bd-muted);
+  --sidebar-bg: var(--bd-surface-subtle);
+  --sidebar-border-color: var(--bd-border);
+  --sidebar-muted-color: var(--bd-muted);
+  --sidebar-active-color: var(--bd-ink);
+  --sidebar-hover-bg: var(--bd-surface-soft);
+  --sidebar-btn-bg: var(--bd-surface);
+  --sidebar-btn-color: var(--bd-muted);
+  --avatar-border-color: var(--bd-surface);
+
+  --topbar-bg: color-mix(in srgb, var(--bd-bg) 85%, transparent);
+  --topbar-text-color: var(--bd-ink);
+  --search-border-color: var(--bd-border);
+  --search-icon-color: var(--bd-muted);
+  --input-focus-border-color: var(--bd-accent);
+
+  --post-list-text-color: var(--bd-muted);
+  --btn-patinator-text-color: var(--bd-ink);
+  --btn-paginator-hover-color: var(--bd-surface-soft);
+
+  --toc-highlight: var(--bd-accent-text);
+  --btn-share-color: var(--bd-muted);
+  --btn-share-hover-color: var(--bd-accent-text);
+  --card-bg: var(--bd-surface);
+  --card-header-bg: var(--bd-surface-soft);
+  --card-hover-bg: var(--bd-surface-soft);
+  --card-shadow: 0 0 0 1px var(--bd-border);
+  --footnote-target-bg: var(--bd-surface-soft);
+  --tb-odd-bg: var(--bd-surface-subtle);
+  --tb-even-bg: var(--bd-bg);
+  --tb-border-color: var(--bd-border);
+
+  --tag-border: var(--bd-border);
+  --tag-shadow: transparent;
+  --tag-hover: var(--bd-surface-soft);
+  --search-tag-bg: var(--bd-surface-soft);
+  --categories-border: var(--bd-border);
+  --categories-hover-bg: var(--bd-surface-soft);
+  --categories-icon-hover-color: var(--bd-accent-text);
+  --timeline-color: var(--bd-border);
+  --timeline-node-bg: var(--bd-border-strong);
+
+  --language-border-color: var(--bd-border);
+  --highlight-bg-color: var(--bd-surface-subtle);
+  --highlighter-rouge-color: var(--bd-ink);
+  --inline-code-bg: var(--bd-surface-soft);
+  --code-color: var(--bd-ink);
+  --code-header-text-color: var(--bd-muted);
+}
+
+/* Chirpy hard-codes the code block background per mode. */
+.highlight,
+.highlight .w {
+  background-color: var(--highlight-bg-color);
+}
+
+/* --- Typography: one family for Hangul and Latin, heavier headings --- */
+
+h1, h2, h3, h4, h5 {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+h3, h4, h5,
+#post-list .card-title {
+  font-weight: 600;
+}
+
+/* Pretendard at Chirpy's weight 900 is too loud for a calm sidebar. */
+#sidebar .site-title {
+  font-weight: 700;
+  font-size: 1.5rem;
+  letter-spacing: -0.01em;
+}
+
+/* Lato, Oswald and plain sans-serif are hard-coded in a few places. */
+kbd,
+.pagination,
+#topbar-title,
+.tag span,
+#archives .date.day {
+  font-family: var(--bd-font-sans);
+}
+
+/* Korean: break between words, not inside them; long tokens still wrap. */
+.content,
+.post-preview,
+.card-text {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.content {
+  line-height: 1.75;
+}
+
+/* --- Post list: topic chips and title icons (_layouts/home.html) --- */
+
+.topic-chips {
+  margin-top: 2rem;
+
+  @media (min-width: 992px) {
+    margin-top: 2.5rem;
+  }
+
+  ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  + #post-list {
+    margin-top: 1.5rem;
+  }
+}
+
+.topic-chips .topic-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2rem;
+  padding: 0.25rem 0.375rem 0.25rem 0.75rem;
+  border: 1px solid var(--bd-border);
+  border-radius: 999px;
+  background: var(--bd-surface);
+  color: var(--bd-ink);
+  font-size: 0.875rem;
+  line-height: 1.25;
+  text-decoration: none;
+  transition: background-color var(--bd-motion-fast), border-color var(--bd-motion-fast);
+
+  &:hover {
+    border-color: var(--bd-border-strong);
+    background: var(--bd-surface-soft);
+    color: var(--bd-ink);
+  }
+
+}
+
+/* Keep the pill shape for the global focus ring (beats its 2px radius). */
+.topic-chips ul .topic-chip:focus-visible {
+  border-radius: 999px;
+}
+
+.topic-chip-count {
+  min-width: 1.5rem;
+  padding: 0.0625rem 0.4375rem;
+  border-radius: 999px;
+  background: var(--bd-surface-soft);
+  color: var(--bd-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+
+  .topic-chip:hover & {
+    background: var(--bd-surface);
+  }
+}
+
+/* "posts" after the count, for screen readers only. Chirpy's purged
+   Bootstrap bundle has no .visually-hidden. */
+.topic-chip-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+#post-list .card-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+
+  .card-title {
+    min-width: 0;
+    margin: 0;
+  }
+}
+
+.post-icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+
+  @media (min-width: 768px) {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+
+}
+
+.post-icon-img {
+  background: center / contain no-repeat;
+}
+
+.post-icon-fa {
+  border-radius: var(--bd-radius-sm);
+  background: var(--bd-surface-soft);
+  color: var(--bd-accent-text);
+  font-size: 1rem;
+
+  @media (min-width: 768px) {
+    font-size: 1.25rem;
+  }
+}
+
+/* --- Post list cards: title link over the card, tag chips (_layouts/home.html) --- */
+
+/* The card is a <div>; the title link covers it so the whole card stays
+   clickable, and the tag links sit above that cover. */
+#post-list .post-preview {
+  position: relative;
+}
+
+#post-list .post-link {
+  color: inherit;
+  text-decoration: none;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+  }
+}
+
+/* Focus ring on the whole card rather than around the title text. */
+#post-list .card-title .post-link:focus-visible {
+  outline: none !important;
+
+  &::after {
+    outline: 2px solid var(--bd-focus);
+    outline-offset: 2px;
+    border-radius: var(--bd-radius-lg);
+  }
+}
+
+/* Tags: outline-only, smaller and less rounded than the filled pill topic
+   chips, with a "#" prefix. muted on surface is 5.2:1 or more in both
+   modes, also under the card's hover tint. The row lets clicks through to
+   the card link; only the chips take them. */
+.card-tags {
+  position: relative;
+  z-index: 2;
+  pointer-events: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card-tags .card-tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
+  padding: 0.0625rem 0.5rem;
+  border: 1px solid var(--bd-border);
+  border-radius: var(--bd-radius-sm);
+  background: transparent;
+  color: var(--bd-muted);
+  font-size: 0.8125rem;
+  line-height: 1.25;
+  text-decoration: none;
+  pointer-events: auto;
+  transition: background-color var(--bd-motion-fast), border-color var(--bd-motion-fast), color var(--bd-motion-fast);
+
+  span {
+    margin-right: 0.0625rem;
+  }
+
+  &:hover {
+    border-color: var(--bd-border-strong);
+    background: var(--bd-surface-soft);
+    color: var(--bd-ink);
+  }
+}
+
+/* Keep the chip's corners for the global focus ring (beats its 2px radius). */
+#post-list .card-tags .card-tag:focus-visible {
+  border-radius: var(--bd-radius-sm);
+}
+
+/* --- Interaction --- */
+
+:root :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--bd-focus) !important;
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

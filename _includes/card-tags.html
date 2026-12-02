@@ -1,0 +1,14 @@
+{%- comment -%}
+  Tag chips on a post-list card: the first 4 tags, each linking to the tag
+  page that jekyll-archives generates. The URL is built like Chirpy 7.6.0
+  _layouts/post.html builds its tag links (slugify | url_encode).
+  Usage: {% include card-tags.html tags=post.tags lang=lang %}
+{%- endcomment -%}
+{%- if include.tags.size > 0 -%}
+<ul class="card-tags" aria-label="{{ site.data.locales[include.lang].tabs.tags | default: 'Tags' }}">
+  {%- for tag in include.tags limit: 4 -%}
+    {%- capture _ct_url %}/tags/{{ tag | slugify | url_encode }}/{% endcapture %}
+  <li><a class="card-tag" href="{{ _ct_url | relative_url }}"><span aria-hidden="true">#</span>{{ tag }}</a></li>
+  {%- endfor %}
+</ul>
+{%- endif -%}

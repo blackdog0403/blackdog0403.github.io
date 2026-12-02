@@ -1,8 +1,8 @@
 ---
-layout: "single"
 title: "Add Kubernetes secret"
 date: "2017-09-19 08:51"
 categories:  kubernetes
+tags: [Kubernetes, kubectl, Secret, Container registry]
 classes: wide
 ---
 

@@ -1,9 +1,9 @@
 ---
-layout: "single"
 title: "Spring – Inject value into static variables
 "
 date: "2018-01-12 10:31"
 categories:  java
+tags: [Java, Spring, Dependency injection]
 classes: wide
 ---
 

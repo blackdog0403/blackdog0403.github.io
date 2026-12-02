@@ -1,8 +1,8 @@
 ---
-layout: "single"
 title: "Retrofit2 Samples"
 date: "2017-12-22 10:21"
 categories:  java
+tags: [Java, Retrofit, HTTP client, REST API]
 classes: wide
 ---
 

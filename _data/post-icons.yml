@@ -1,0 +1,62 @@
+# Icons left of each post title in the post list (home and /pageN/).
+# Rendered by _includes/post-icon.html.
+#
+# Which icon a post gets:
+#   1. `icon:` in the post front matter. Either a name from `icons` below,
+#      Font Awesome classes ("fab fa-docker"), or an image path ("/assets/...").
+#   2. Else the icon of the post's first category (`categories` below, by slug).
+#   3. Else `default`.
+#
+# An icon is `src:` (an image) or `fa:` (Font Awesome classes).
+# - AWS services: official AWS Architecture Icons, 48 px SVG, copied unchanged
+#   from tools/diagrams/icons/ to assets/img/icons/aws/.
+# - Everything else: Font Awesome Free, which Chirpy already loads.
+
+icons:
+  aws-transit-gateway:
+    src: /assets/img/icons/aws/Arch_AWS-Transit-Gateway_48.svg
+  networking:
+    fa: fas fa-network-wired
+  kubernetes:
+    fa: fab fa-kubernetes
+  docker:
+    fa: fab fa-docker
+  java:
+    fa: fab fa-java
+  linux:
+    fa: fab fa-linux
+  python:
+    fa: fab fa-python
+  go:
+    fa: fab fa-golang
+  mac:
+    fa: fab fa-apple
+  ansible:
+    fa: fas fa-gears
+  agile:
+    fa: fas fa-arrows-spin
+  travel:
+    fa: fas fa-earth-americas
+  code:
+    fa: fas fa-code
+  post:
+    fa: fas fa-file-lines
+
+# Category slug -> icon name.
+categories:
+  networking: networking
+  kubernetes: kubernetes
+  docker: docker
+  java: java
+  spring: java
+  linux: linux
+  python: python
+  go: go
+  golang: go
+  mac: mac
+  ansible: ansible
+  agile: agile
+  gep: travel
+  development: code
+
+default: post

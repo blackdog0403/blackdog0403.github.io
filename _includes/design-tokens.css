@@ -1,0 +1,24 @@
+{%- comment -%}
+  Renders _data/design-tokens.yml as CSS custom properties (--bd-*).
+  Light is the default; dark applies with data-bs-theme="dark" on <html>, or
+  with a dark system scheme when no data-bs-theme is set.
+{%- endcomment -%}
+{%- assign t = site.data['design-tokens'] -%}
+{%- capture light -%}{% for c in t.light %}--bd-{{ c[0] }}:{{ c[1] }};{% endfor %}{%- endcapture -%}
+{%- capture dark -%}{% for c in t.dark %}--bd-{{ c[0] }}:{{ c[1] }};{% endfor %}{%- endcapture -%}
+/* Design tokens, generated from _data/design-tokens.yml */
+:root {
+  --bd-font-sans: {{ t.font.sans }};
+  --bd-font-mono: {{ t.font.mono }};
+  {% for r in t.radius %}--bd-radius-{{ r[0] }}: {{ r[1] }};{% endfor %}
+  {% for m in t.motion %}--bd-motion-{{ m[0] }}: {{ m[1] }};{% endfor %}
+  {{ light }}
+}
+:root[data-bs-theme='dark'] {
+  {{ dark }}
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-bs-theme]) {
+    {{ dark }}
+  }
+}
