@@ -55,61 +55,62 @@ def fig1_detailed():
     s += icon(EKS, 300, 22, 26) + t(332, 34, "Amazon EKS 1.35 cluster", "Amazon EKS 1.35 클러스터", 12.5, 700)
     s += t(332, 50, "strict mode · EXTERNALSNAT=true", "strict 모드 · EXTERNALSNAT=true", 11, 400, "muted")
 
-    s += group("ec2", 36, 84, 214, 330, ("EKS node", "EKS 노드"), ("m5.large · trunk ENI on", "m5.large · trunk ENI 사용"))
+    s += group("ec2", 28, 84, 214, 330, ("EKS node", "EKS 노드"), ("m5.large · trunk ENI on", "m5.large · trunk ENI 사용"))
     # Each Pod card starts with its test badge and alias; the arrow below leaves the card.
-    s += rect(52, 128, 182, 112, "card", 6) + num(68, 145, 1, "ok", 9) + t(83, 149.5, *ALIAS[1], 11.5, 700, "ok")
-    s += icon(POD, 60, 162, 34)
-    s += lines(102, 176, [("with-sg Pod", "with-sg Pod", 14, 700, "ink"),
+    s += rect(44, 128, 182, 112, "card", 6) + num(60, 145, 1, "ok", 9) + t(75, 149.5, *ALIAS[1], 11.5, 700, "ok")
+    s += icon(POD, 52, 162, 34)
+    s += lines(94, 176, [("with-sg Pod", "with-sg Pod", 14, 700, "ink"),
                           ("SecurityGroupPolicy:", "SecurityGroupPolicy:", 11, 400, "muted"),
                           ("sg-pod", "sg-pod", 11, 600, "ink"), ("10.50.1.67", "10.50.1.67", 11, 400, "muted")], 16)
-    s += rect(52, 278, 182, 112, "card", 6) + num(68, 295, 2, "deny", 9) + t(83, 299.5, *ALIAS[2], 11.5, 700, "deny")
-    s += icon(POD, 60, 312, 34)
-    s += lines(102, 326, [("no-sg Pod", "no-sg Pod", 14, 700, "ink"),
+    s += rect(44, 278, 182, 112, "card", 6) + num(60, 295, 2, "deny", 9) + t(75, 299.5, *ALIAS[2], 11.5, 700, "deny")
+    s += icon(POD, 52, 312, 34)
+    s += lines(94, 326, [("no-sg Pod", "no-sg Pod", 14, 700, "ink"),
                           ("no SecurityGroupPolicy", "SecurityGroupPolicy 없음", 11, 400, "muted"),
                           ("node SG only", "노드 SG만", 11, 600, "ink"), ("10.50.1.22", "10.50.1.22", 11, 400, "muted")], 16)
-    s += rect(36, 440, 214, 96, "ghost", 6) + icon(NAT, 46, 456, 30)
-    s += lines(84, 466, [("NAT gateway", "NAT 게이트웨이", 12.5, 700, "ink"),
+    s += rect(28, 440, 214, 96, "ghost", 6) + icon(NAT, 38, 456, 30)
+    s += lines(76, 466, [("NAT gateway", "NAT 게이트웨이", 12.5, 700, "ink"),
                          ("public subnet, image pulls", "퍼블릭 서브넷, 이미지 받기용", 11, 400, "muted"),
                          ("not on the test path", "테스트 경로와 무관", 11, 400, "muted")], 17)
 
-    s += group("subnet", 290, 84, 196, 452, ("Private subnet", "프라이빗 서브넷"), ("10.50.1.0/24", "10.50.1.0/24"))
-    s += rect(302, 132, 172, 124, "card", 6) + t(388, 148, "Trunk ENI", "Trunk ENI", 11.5, 700, "ink", "middle")
-    s += rect(310, 158, 156, 90, "branch", 6) + icon(ENI, 315, 166, 28)
-    s += lines(348, 176, [("Branch ENI", "Branch ENI", 13, 700, "ink"),
+    s += group("subnet", 298, 84, 196, 452, ("Private subnet", "프라이빗 서브넷"), ("10.50.1.0/24", "10.50.1.0/24"))
+    s += rect(310, 132, 172, 124, "card", 6) + t(396, 148, "Trunk ENI", "Trunk ENI", 11.5, 700, "ink", "middle")
+    s += rect(318, 158, 156, 90, "branch", 6) + icon(ENI, 323, 166, 28)
+    s += lines(356, 176, [("Branch ENI", "Branch ENI", 13, 700, "ink"),
                           ("with-sg Pod IP", "with-sg Pod IP", 11, 400, "muted"),
                           ("SG: sg-pod", "SG: sg-pod", 11, 600, "ink"),
                           ("+ cluster SG", "+ 클러스터 SG", 11, 600, "ink")], 16)
-    s += rect(302, 282, 172, 112, "card", 6) + icon(ENI, 308, 290, 28)
-    s += lines(342, 304, [("Node ENI", "노드 ENI", 13, 700, "ink"),
+    s += rect(310, 282, 172, 112, "card", 6) + icon(ENI, 316, 290, 28)
+    s += lines(350, 304, [("Node ENI", "노드 ENI", 13, 700, "ink"),
                           ("node IP 10.50.1.9", "노드 IP 10.50.1.9", 11, 400, "muted"),
                           ("+ secondary IPs", "+ 보조 IP", 11, 400, "muted"),
                           ("(no-sg Pod uses one)", "(no-sg Pod가 사용)", 11, 400, "muted"),
                           ("SG: node SG", "SG: 노드 SG", 11, 600, "ink")], 16)
-    s += rect(302, 420, 172, 100, "card", 6) + icon(RT, 308, 428, 26)
-    s += lines(340, 446, [("Route table", "라우팅 테이블", 12.5, 700, "ink"),
+    s += rect(310, 420, 172, 100, "card", 6) + icon(RT, 316, 428, 26)
+    s += lines(348, 446, [("Route table", "라우팅 테이블", 12.5, 700, "ink"),
                           ("10.60.0.0/16 → TGW", "10.60.0.0/16 → TGW", 11, 400, "muted"),
                           ("0.0.0.0/0 → NAT", "0.0.0.0/0 → NAT", 11, 400, "muted")], 18)
-    s += attach(302, 146, 250) + attach(302, 296, 250)
-    s += t(276, 132, "attached", "연결됨", 10.5, 600, "line-t", "middle")
+    s += attach(310, 146, 242) + attach(310, 296, 242)
+    # Centred in the 54-unit gap between the node and subnet borders, above the port.
+    s += t(270, 128, "attached", "연결됨", 11, 600, "line-t", "middle")
 
     s += group("subnet", 504, 176, 120, 236, ("TGW subnet", "TGW 서브넷"), ("10.50.100.0/28", "10.50.100.0/28"))
     s += icon(ATT, 544, 214, 40)
     s += t(564, 272, "Attachment A", "Attachment A", 12, 700, "ink", "middle")
-    s += t(564, 288, "SG referencing on", "보안 그룹 참조 켬", 10.5, 400, "muted", "middle")
+    s += t(564, 288, "SG referencing on", "보안 그룹 참조 켬", 11, 400, "muted", "middle")
     # Test 3 badge and alias, two lines. The pill starts right of the test 2 path's vertical (x=512).
     s += rect(520, 312, 98, 52, "pill", 6) + num(532, 338, 3, "acc", 9)
-    s += t(545, 334, "Referencing", "참조를", 10.5, 700, "acc")
-    s += t(545, 350, "turned off", "끈 경우", 10.5, 700, "acc")
+    s += t(545, 334, "Referencing", "참조를", 11, 700, "acc")
+    s += t(545, 350, "turned off", "끈 경우", 11, 700, "acc")
 
     s += icon(TGW, 666, 206, 56)
     s += t(694, 282, "Transit Gateway", "Transit Gateway", 12.5, 700, "ink", "middle")
-    s += t(694, 298, "SG referencing on", "보안 그룹 참조 켬", 10.5, 400, "muted", "middle")
+    s += t(694, 298, "SG referencing on", "보안 그룹 참조 켬", 11, 400, "muted", "middle")
 
     s += group("vpc", 748, 16, 436, 540, ("VPC B", "VPC B"), ("10.60.0.0/16", "10.60.0.0/16"))
     s += group("subnet", 764, 176, 120, 236, ("TGW subnet", "TGW 서브넷"), ("10.60.100.0/28", "10.60.100.0/28"))
     s += icon(ATT, 804, 214, 40)
     s += t(824, 272, "Attachment B", "Attachment B", 12, 700, "ink", "middle")
-    s += t(824, 288, "SG referencing on", "보안 그룹 참조 켬", 10.5, 400, "muted", "middle")
+    s += t(824, 288, "SG referencing on", "보안 그룹 참조 켬", 11, 400, "muted", "middle")
 
     s += group("subnet", 900, 84, 270, 452, ("Private subnet", "프라이빗 서브넷"), ("10.60.1.0/24", "10.60.1.0/24"))
     s += rect(912, 186, 112, 104, "card", 6) + icon(ENI, 917, 194, 28)
@@ -130,14 +131,14 @@ def fig1_detailed():
                           ("on this subnet:", "이 서브넷에서 기록:", 11, 400, "muted"),
                           ("srcaddr, action", "srcaddr, action", 11, 400, "muted")], 17)
 
-    s += path("M234,198 L308,198", "ok")
-    s += path("M234,350 L300,350", "deny")
-    s += path("M466,228 L542,228", "ok")
+    s += path("M226,198 L316,198", "ok")
+    s += path("M226,350 L308,350", "deny")
+    s += path("M474,228 L542,228", "ok")
     # x=512 keeps the vertical left of the "Attachment A" labels (they start at about x=517).
-    s += path("M474,356 L512,356 L512,240 L542,240", "deny")
+    s += path("M482,356 L512,356 L512,240 L542,240", "deny")
     s += path("M586,234 L664,234", "route") + path("M724,234 L802,234", "route") + path("M846,234 L910,234", "route")
-    s += t(694, 178, "same route for", "세 테스트 모두", 10.5, 400, "muted", "middle")
-    s += t(694, 192, "tests 1–3", "같은 경로", 10.5, 400, "muted", "middle")
+    s += t(694, 178, "same route for", "세 테스트 모두", 11, 400, "muted", "middle")
+    s += t(694, 192, "tests 1–3", "같은 경로", 11, 400, "muted", "middle")
 
     cards = [(16, 1, True, ("Allowed", "허용"),
               ("with-sg Pod, from its branch ENI (sg-pod)", "with-sg Pod, branch ENI(sg-pod)에서 출발"),
@@ -169,7 +170,7 @@ def fig1_detailed():
            ("route", "Shared route through TGW", "TGW를 지나는 공통 경로"), ("attach", "ENI attached to the node (■ = port)", "노드에 연결된 ENI(■ = 포트)")]
     for i, r in enumerate(lns):
         s += legend_line(16 + i * 294, 782, *r, fs=11.5)
-    s += t(16, 806, *CREDIT, 10.5, 400, "muted")
+    s += t(16, 806, *CREDIT, 11, 400, "muted")
     return svg(1200, 816, s, "Figure 1, detailed. Test setup: VPC A with an EKS node and two Pods, a Transit Gateway, and VPC B "
                "with the target EC2 instance. Test 1 · Pod with sg-pod is allowed; Test 2 · Pod without a Pod SG and "
                "Test 3 · Referencing turned off are blocked",
@@ -296,7 +297,7 @@ FIG2_LABEL = ("Figure 2. What sg-db sees by mode. In strict mode, Test 1 · Pod 
               "rule only is blocked; Test 4b · Standard mode, node SG rule added allows every Pod on the node",
               "그림 2. 모드에 따라 sg-db에 보이는 출발지. strict 모드의 테스트 1 · sg-pod가 붙은 Pod는 Pod IP가 그대로 "
               "유지되어 sg-pod 규칙으로 허용됩니다. standard 모드에서 EXTERNALSNAT=false이면 노드 IP로 SNAT되므로, "
-              "테스트 4a · standard 모드, sg-pod 규칙만에서는 차단되고 테스트 4b · standard 모드, 노드 SG 규칙 추가에서는 "
+              "테스트 4a(standard 모드, sg-pod 규칙만)에서는 차단되고 테스트 4b(standard 모드, 노드 SG 규칙 추가)에서는 "
               "그 노드의 모든 Pod가 허용됩니다")
 
 
