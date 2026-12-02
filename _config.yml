@@ -184,6 +184,17 @@ defaults:
       path: assets/reports
     values:
       sitemap: false
+  # The PWA is off. Chirpy's manifest icons come from the theme gem, which
+  # `exclude:` does not reach; `published: false` keeps them out of _site.
+  # assets/img/favicons/site.webmanifest replaces the theme's manifest.
+  - scope:
+      path: assets/img/favicons/web-app-manifest-192x192.png
+    values:
+      published: false
+  - scope:
+      path: assets/img/favicons/web-app-manifest-512x512.png
+    values:
+      published: false
 
 sass:
   style: compressed

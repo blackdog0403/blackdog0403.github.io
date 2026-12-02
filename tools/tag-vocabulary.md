@@ -4,7 +4,7 @@ Not published (`tools/` is in `exclude:`). Reuse these names for new posts.
 
 Rules:
 
-- 3 to 5 tags per post, only for what the post actually covers.
+- 3 to 6 tags per post, only for what the post actually covers.
 - English, the product's or concept's canonical name and casing (`kubectl`,
   `macOS`, `ConfigMap`, `PersistentVolume`). One name per concept: no `k8s`,
   `K8S` or `kube` next to `Kubernetes`.
@@ -20,7 +20,7 @@ Rules:
 | Area | Tags |
 | --- | --- |
 | Kubernetes | Kubernetes, kubectl, Helm, Deployment, Service, ConfigMap, Secret, PersistentVolume, Labels, Annotations, Ingress NGINX, Container registry, Environment variables, Time zone |
-| AWS | Amazon EKS, Amazon VPC CNI, Transit Gateway, Security group referencing, Security groups for Pods |
+| AWS | Amazon EKS, Amazon VPC CNI, Transit Gateway, Security group referencing, Security groups for Pods, VPC Flow Logs |
 | Containers and CI/CD | Docker, Jenkins, CI/CD |
 | Linux and shell | Linux, Ubuntu, CentOS, Shell, zsh, grep, find, wget, systemd, SSH, User management |
 | macOS | macOS, iTerm2 |
@@ -37,7 +37,7 @@ Rules:
 | --- | --- |
 | 2017-04-28-Day-2-Visiting-San-Jose.md | Travel, San Jose, San Francisco, Samsung CNCT |
 | 2017-05-04-Setup-dev-env-for-mac.md | macOS, Shell, zsh, iTerm2 |
-| 2017-05-11-Day-15-Ansible-GO-GCE-K8S.md | Ansible, SSH, Ubuntu, Vagrant, User management |
+| 2017-05-11-Day-15-Ansible-GO-GCE-K8S.md | Ansible, SSH, Ubuntu, Vagrant, User management, Linux |
 | 2017-05-28-Work-From-Home.md | Remote work, Agile, Samsung CNCT, Slack, GitHub |
 | 2017-06-19-Travel-Around-Seattle.md | Travel, Seattle, Coffee, Craft beer |
 | 2017-07-10-How-CNCT-Work.md | Agile, Code review, GitHub, Samsung CNCT |
@@ -60,7 +60,7 @@ Rules:
 | 2018-01-12-create-configmap.markdown | Kubernetes, kubectl, ConfigMap |
 | 2018-01-12-spring-–-inject-value-into-static-variables.markdown | Java, Spring, Dependency injection |
 | 2018-03-29-spring-–-instralling-vagrant-on-windows10home.markdown | Apache Bench, Performance testing, Linux, Ubuntu |
-| 2026-11-24-tgw-sg-referencing-pods.md | Transit Gateway, Security group referencing, Amazon EKS, Security groups for Pods, Amazon VPC CNI |
+| 2026-11-24-tgw-sg-referencing-pods.md | Transit Gateway, Security group referencing, Amazon EKS, Security groups for Pods, Amazon VPC CNI, VPC Flow Logs |
 
 Notes on a few posts whose file names mislead:
 

@@ -6,7 +6,7 @@ date: 2026-11-24 18:00:00 +0900
 categories: networking
 # Post list icon, see _data/post-icons.yml.
 icon: aws-transit-gateway
-tags: [Transit Gateway, Security group referencing, Amazon EKS, Security groups for Pods, Amazon VPC CNI]
+tags: [Transit Gateway, Security group referencing, Amazon EKS, Security groups for Pods, Amazon VPC CNI, VPC Flow Logs]
 report_src: /assets/reports/tgw-sg-referencing-pods.html
 read_time: false
 toc: false

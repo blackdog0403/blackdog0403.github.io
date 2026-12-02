@@ -1,0 +1,8 @@
+---
+layout: null
+# Replaces Chirpy's site.webmanifest, which names Chirpy's PWA icons. The PWA
+# is off and no page links a manifest. A theme file with front matter becomes a
+# page, and front matter defaults cannot unpublish a theme page, so this empty
+# manifest takes its place.
+---
+{}
