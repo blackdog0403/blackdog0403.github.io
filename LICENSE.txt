@@ -24,8 +24,9 @@ SOFTWARE.
 
 Third-party notices
 
-_layouts/home.html, _includes/comments/disqus.html and _includes/js-selector.html
-are modified copies of files from jekyll-theme-chirpy 7.6.0
+_layouts/home.html, _includes/comments/disqus.html, _includes/js-selector.html
+and assets/css/jekyll-theme-chirpy.scss are modified copies of files from
+jekyll-theme-chirpy 7.6.0
 (https://github.com/cotes2020/jekyll-theme-chirpy), used under the MIT License:
 
 The MIT License (MIT)

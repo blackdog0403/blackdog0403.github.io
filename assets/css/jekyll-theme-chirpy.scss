@@ -5,6 +5,8 @@
  * Site stylesheet: the theme's own entry (copied from jekyll-theme-chirpy 7.6.0,
  * assets/css/jekyll-theme-chirpy.scss) plus a small override layer below.
  * Colors and fonts come from _data/design-tokens.yml.
+ * The copied entry is MIT License, Copyright (c) 2019 Cotes Chung; see
+ * "Third-party notices" in LICENSE.txt.
  */
 
 {%- assign t = site.data['design-tokens'] %}
