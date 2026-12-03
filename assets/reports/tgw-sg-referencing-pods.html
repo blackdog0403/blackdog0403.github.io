@@ -205,6 +205,7 @@ html[data-lang="ko"] .bdk .l-en,html:not([data-lang="ko"]) .bdk .l-ko{display:no
 </header>
 
 <nav class="toc l-en" aria-label="Contents"><span class="toc-label">Contents</span>
+<a href="#en-intro">Why I tested this</a>
 <a href="#en-s1">Where security group referencing works, and the gap in the docs</a>
 <a href="#en-s2">One Pod security group was enough to allow traffic across the TGW</a>
 <a href="#en-s3">Test setup: two VPCs and one TGW</a>
@@ -218,6 +219,7 @@ html[data-lang="ko"] .bdk .l-en,html:not([data-lang="ko"]) .bdk .l-ko{display:no
 <a href="#en-refs">References</a>
 </nav>
 <nav class="toc l-ko" aria-label="목차"><span class="toc-label">목차</span>
+<a href="#ko-intro">이 글을 쓰게 된 이유</a>
 <a href="#ko-s1">보안 그룹 참조를 쓸 수 있는 범위와 문서에 없는 내용</a>
 <a href="#ko-s2">Pod 보안 그룹 하나로 TGW 너머 접속이 허용됐습니다</a>
 <a href="#ko-s3">VPC 두 개와 TGW 하나로 만든 테스트 구성</a>
@@ -239,6 +241,18 @@ html[data-lang="ko"] .bdk .l-en,html:not([data-lang="ko"]) .bdk .l-ko{display:no
 <!-- ======================= EN ======================= -->
 <div class="l-en" lang="en">
 
+<section class="sec" id="en-intro"><header class="sec-head"><h2>Why I tested this</h2></header><div class="prose">
+<p>With Amazon EKS security groups for Pods, each Pod can carry its own security groups, so Pods on the same node can be allowed to reach different targets. It gets harder when the target, a database for example, sits in another VPC. If the target's security group can't name the Pod security group as its source, you end up opening the Pod range as a CIDR, and every other Pod in that range is allowed too.</p>
+<p>This matters even more when you add Pod IP ranges. If you attach a secondary CIDR to the VPC for more Pod addresses, every security group rule in other VPCs that allowed the old range has to change as well. With a security group reference as the source, the rule stays the same when the ranges change.</p>
+<p>Since September 2024, Transit Gateway supports security group referencing too (<a href="https://aws.amazon.com/blogs/networking-and-content-delivery/introducing-security-group-referencing-for-aws-transit-gateway/" target="_blank" rel="noopener">launch post</a>). The docs describe traffic between instances and don't cover a Pod's branch ENI, so I tested it. I checked three questions:</p>
+<ul>
+<li>Can a security group rule across the TGW name the Pod security group as its source? (Tests 1 to 3)</li>
+<li>What changes when the VPC CNI runs in standard mode with EXTERNALSNAT=false? (Test 4)</li>
+<li>What happens when a Network Firewall endpoint is on the path? (NFW test)</li>
+</ul>
+<p>This should help if you run EKS clusters and databases in different VPCs connected by a TGW, or if you are adding Pod ranges and wondering what to do with the security group rules in other VPCs. The <a href="#en-code">test code</a> is linked at the end.</p>
+</div></section>
+
 <section class="sec" id="en-s1"><header class="sec-head"><h2>Where security group referencing works, and the gap in the docs</h2></header><div class="prose">
 <p>A security group rule can name another security group ID as its source instead of a CIDR. Only traffic from network interfaces (ENIs) that carry that security group is allowed, so the rule keeps working when IP ranges change. How far the reference reaches depends on how the VPCs are connected.</p>
 <div class="scroll"><table>
@@ -250,9 +264,7 @@ html[data-lang="ko"] .bdk .l-en,html:not([data-lang="ko"]) .bdk .l-ko{display:no
 </tbody>
 </table></div>
 <p class="cap"><b>Table 1.</b> Reach of security group referencing by connection type (<a href="https://docs.aws.amazon.com/vpc/latest/peering/vpc-peering-security-groups.html" target="_blank" rel="noopener">VPC peering docs</a>, <a href="https://docs.aws.amazon.com/vpc/latest/tgw/tgw-vpc-attachments.html#vpc-attachment-security" target="_blank" rel="noopener">TGW VPC attachment docs</a>)</p>
-<p>Amazon EKS security groups for Pods create one branch ENI per Pod on top of the node's trunk ENI, and attach the security groups named in a <code>SecurityGroupPolicy</code> to that branch ENI. Pods on the same node can have different security groups, so you can open a database to specific workloads only.</p>
-<p>When the EKS cluster and the database sit in different VPCs connected by a TGW, being able to name the Pod security group as the source in the database security group would carry that per-Pod allow across the VPC boundary. Without it, you have to open the Pod or node range as a CIDR, and every other Pod in that range is allowed too. The TGW docs describe instance-to-instance traffic and say nothing about branch ENIs, so I tested it.</p>
-</div></section>
+<p>Amazon EKS security groups for Pods create one branch ENI per Pod on top of the node's trunk ENI, and attach the security groups named in a <code>SecurityGroupPolicy</code> to that branch ENI. Pods on the same node can have different security groups, so you can open a database to specific workloads only.</p></div></section>
 
 <section class="sec" id="en-s2"><header class="sec-head"><p class="eyebrow">01</p><h2>One Pod security group was enough to allow traffic across the TGW</h2></header><div class="prose">
 <p>Pods in an EKS cluster in VPC A connected to port 8080 on an EC2 instance in VPC B. The target security group <code>sg-db</code> in VPC B had one rule: "8080 from <code>sg-pod</code>", where <code>sg-pod</code> is the Pod security group in VPC A.</p>
@@ -443,6 +455,18 @@ srcaddr      dstaddr      dstport  action  direction
 <!-- ======================= KO ======================= -->
 <div class="l-ko" lang="ko">
 
+<section class="sec" id="ko-intro"><header class="sec-head"><h2>이 글을 쓰게 된 이유</h2></header><div class="prose">
+<p>EKS에서 Pod 보안 그룹(Security Groups for Pods)을 쓰면 Pod마다 다른 보안 그룹을 붙일 수 있어서, 같은 노드에 있는 Pod라도 접근할 수 있는 대상을 따로 정할 수 있습니다. 그런데 데이터베이스 같은 대상이 다른 VPC에 있으면 이야기가 달라지는데요, 대상 쪽 보안 그룹에서 출발지를 Pod 보안 그룹으로 지정할 수 없으면 결국 Pod 대역을 CIDR로 열어야 하고, 그 대역에 있는 다른 Pod까지 같이 허용됩니다.</p>
+<p>이 문제는 Pod IP 대역을 늘릴 때 더 크게 다가옵니다. VPC에 secondary CIDR을 붙여 Pod 대역을 추가하면, 그 대역을 허용하던 다른 VPC의 보안 그룹 규칙도 같이 고쳐야 하거든요. 보안 그룹을 출발지로 참조할 수 있다면 대역이 바뀌어도 규칙은 그대로 둘 수 있습니다.</p>
+<p>2024년 9월부터 Transit Gateway에서도 보안 그룹 참조를 쓸 수 있게 됐는데(<a href="https://aws.amazon.com/blogs/networking-and-content-delivery/introducing-security-group-referencing-for-aws-transit-gateway/" target="_blank" rel="noopener">발표 블로그</a>), 문서는 인스턴스끼리 주고받는 트래픽만 설명하고 Pod의 branch ENI는 다루지 않습니다. 그래서 직접 테스트해 보기로 했고, 확인한 질문은 세 가지입니다.</p>
+<ul>
+<li>Pod 보안 그룹을 TGW 너머 보안 그룹 규칙의 출발지로 참조할 수 있는가 (테스트 1~3)</li>
+<li>VPC CNI 설정이 standard 모드 + EXTERNALSNAT=false이면 결과가 어떻게 달라지는가 (테스트 4)</li>
+<li>경로에 Network Firewall endpoint가 있으면 어떻게 되는가 (NFW 테스트)</li>
+</ul>
+<p>EKS 클러스터와 데이터베이스를 서로 다른 VPC에 두고 TGW로 연결해 쓰시는 분들, 또는 Pod 대역을 늘리면서 다른 VPC의 보안 그룹 규칙을 어떻게 할지 고민 중인 분들께 도움이 될 것 같습니다. <a href="#ko-code">테스트 코드</a>도 함께 올려 두었습니다.</p>
+</div></section>
+
 <section class="sec" id="ko-s1"><header class="sec-head"><h2>보안 그룹 참조를 쓸 수 있는 범위와 문서에 없는 내용</h2></header><div class="prose">
 <p>보안 그룹 규칙의 출발지에는 CIDR 대신 다른 보안 그룹의 ID를 지정할 수 있습니다. 이렇게 하면 그 보안 그룹이 붙은 네트워크 인터페이스(ENI)에서 오는 트래픽만 허용되기 때문에, IP 대역이 바뀌어도 규칙을 고칠 필요가 없구요. 다만 참조를 어디까지 쓸 수 있는지는 VPC를 어떻게 연결했느냐에 따라 달라집니다.</p>
 <div class="scroll"><table>
@@ -454,9 +478,7 @@ srcaddr      dstaddr      dstport  action  direction
 </tbody>
 </table></div>
 <p class="cap"><b>표 1.</b> 연결 방식에 따른 보안 그룹 참조 범위 (<a href="https://docs.aws.amazon.com/vpc/latest/peering/vpc-peering-security-groups.html" target="_blank" rel="noopener">VPC 피어링 문서</a>, <a href="https://docs.aws.amazon.com/vpc/latest/tgw/tgw-vpc-attachments.html#vpc-attachment-security" target="_blank" rel="noopener">TGW VPC attachment 문서</a>)</p>
-<p>Amazon EKS의 Pod 보안 그룹 기능은 노드의 trunk ENI에 Pod마다 branch ENI를 하나씩 만들고, <code>SecurityGroupPolicy</code>에 지정한 보안 그룹을 그 branch ENI에 붙여 줍니다. 덕분에 같은 노드에 있는 Pod끼리도 서로 다른 보안 그룹을 쓸 수 있어서, 데이터베이스 접근을 특정 워크로드에만 열어 줄 수 있습니다.</p>
-<p>문제는 EKS 클러스터와 데이터베이스가 서로 다른 VPC에 있고, 두 VPC가 TGW로 연결돼 있는 경우입니다. 이때 데이터베이스 보안 그룹에 Pod 보안 그룹을 출발지로 지정할 수 있어야 VPC를 넘어서도 Pod 단위로 접근을 허용할 수 있는데요, 그게 안 되면 Pod 대역이나 노드 대역을 CIDR로 열어야 하고 같은 대역에 있는 다른 Pod까지 함께 허용됩니다. 그런데 TGW 문서는 인스턴스끼리 주고받는 트래픽만 설명하고 branch ENI는 언급하지 않습니다. 저는 바로 이 부분이 궁금했는데 문서만 봐서는 알 수가 없어서, 직접 확인해 보기로 했습니다.</p>
-</div></section>
+<p>Amazon EKS의 Pod 보안 그룹 기능은 노드의 trunk ENI에 Pod마다 branch ENI를 하나씩 만들고, <code>SecurityGroupPolicy</code>에 지정한 보안 그룹을 그 branch ENI에 붙여 줍니다. 덕분에 같은 노드에 있는 Pod끼리도 서로 다른 보안 그룹을 쓸 수 있어서, 데이터베이스 접근을 특정 워크로드에만 열어 줄 수 있습니다.</p></div></section>
 
 <section class="sec" id="ko-s2"><header class="sec-head"><p class="eyebrow">01</p><h2>Pod 보안 그룹 하나로 TGW 너머 접속이 허용됐습니다</h2></header><div class="prose">
 <p>테스트는 VPC A의 EKS 클러스터에 있는 Pod에서 VPC B에 있는 EC2 인스턴스의 8080 포트로 접속하는 방식으로 했습니다. VPC B의 대상 보안 그룹 <code>sg-db</code>에는 "8080, 출발지 = <code>sg-pod</code>" 규칙 하나만 두었구요, <code>sg-pod</code>는 VPC A에 있는 Pod 보안 그룹입니다.</p>
