@@ -33,9 +33,12 @@ finish() {
 }
 trap finish EXIT
 
-# LBC registers every ready Pod again: scale up by one (a new endpoint starts a
-# TGB reconcile), then back down.
+# LBC registers every ready Pod again. LBC caches the TG's targets for 5 minutes
+# and only re-reads unhealthy ones, so a scale-up alone can leave the Pods that
+# ACK removed out (seen in the 2026-12-03 run). Restart LBC for a fresh cache,
+# then scale up by one (a new endpoint starts a TGB reconcile) and back down.
 reregister() {
+  restart_lbc blue
   scale_app blue 3
   wait_until 180 "blue Pods registered" pods_registered blue
   scale_app blue 2
