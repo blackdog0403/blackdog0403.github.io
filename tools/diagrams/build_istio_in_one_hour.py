@@ -236,9 +236,9 @@ def fig3():
     """STATIC vs STRICT_DNS vs EDS + proportional split."""
     cols = [(16, "STATIC"), (288, "STRICT_DNS"), (560, "EDS")]
     w, y0, h = 244, 14, 300
+    s = ""
     for x, n in cols:
-        s_ = rect(x, y0, w, h, "card2", 8)
-        s = s_ if x == 16 else s + s_
+        s += rect(x, y0, w, h, "card2", 8)
         s += txt(x + 14, y0 + 30, n, n, 16, 700)
     # STATIC
     x = 16
