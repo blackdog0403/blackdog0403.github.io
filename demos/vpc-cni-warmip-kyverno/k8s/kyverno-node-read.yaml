@@ -1,0 +1,14 @@
+# The aws-node policies look up the target Node with resource.Get(). Kyverno's
+# admission controller cannot read Nodes by default, and with failurePolicy
+# Fail every aws-node binding is then denied. The aggregate label adds these
+# verbs to the admission controller's ClusterRole.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kyverno:admission-controller:read-nodes
+  labels:
+    rbac.kyverno.io/aggregate-to-admission-controller: "true"
+rules:
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["get", "list", "watch"]
