@@ -12,7 +12,13 @@ evidence_init b
 NS=$PREFIX-b
 B_WAIT=${B_WAIT:-120}
 QURL_B_OFF= QURL_B_ON=
-qurl() { if [[ $1 == b-off ]]; then echo "$QURL_B_OFF"; else echo "$QURL_B_ON"; fi; }
+qurl() {
+  case $1 in
+    b-off) echo "$QURL_B_OFF" ;;
+    b-on) echo "$QURL_B_ON" ;;
+    *) echo "qurl: unknown queue '$1'" >&2; return 1 ;;
+  esac
+}
 
 finish() {
   trap '' INT TERM HUP; set +e

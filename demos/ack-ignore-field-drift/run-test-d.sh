@@ -35,7 +35,8 @@ snapshot() { # label
 
 mark "setup: gate off, no ignore annotation, healthCheckPath /"
 if k blue -n "$PLATFORM_NS" get targetgroup tg > /dev/null 2>&1; then
-  tg_cr annotate "$IFD-" > /dev/null
+  # The CR exists (checked above); removing an annotation it does not have is fine.
+  tg_cr annotate "$IFD-" > /dev/null 2>&1 || true
 fi
 set_gate blue elbv2 false
 apply_platform
