@@ -34,8 +34,11 @@ echo "== leftovers"
 left=0
 if awsx elbv2 describe-load-balancers --names "$PREFIX-alb" > /dev/null 2>&1; then echo "ALB $PREFIX-alb still exists"; left=1; fi
 if awsx elbv2 describe-target-groups --names "$PREFIX-tg" > /dev/null 2>&1; then echo "target group $PREFIX-tg still exists"; left=1; fi
-queues=$(awsx sqs list-queues --queue-name-prefix "$PREFIX-" --query 'QueueUrls' --output text)
-if [[ -n $queues && $queues != None ]]; then echo "queues left:"; mask <<<"$queues"; left=1; fi
+# SQS can still list a deleted queue for up to about 60 seconds.
+queue_urls() { awsx sqs list-queues --queue-name-prefix "$PREFIX-" --query 'QueueUrls' --output text; }
+if ! wait_until 120 "no queues left" eval 'q=$(queue_urls) && [[ -z $q || $q == None ]]'; then
+  echo "queues left:"; queue_urls | mask || true; left=1
+fi
 # ALB network interfaces are released a few minutes after the ALB is deleted.
 eni_count() {
   awsx ec2 describe-network-interfaces --filters "Name=vpc-id,Values=$(out vpc_id)" "Name=description,Values=ELB app/$PREFIX-alb/*" \

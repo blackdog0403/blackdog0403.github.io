@@ -4,6 +4,7 @@
 # still shows which IP came and went. The salt is never written to disk.
 use strict;
 use warnings;
+$| = 1;
 use Digest::SHA qw(sha256_hex);
 
 my $salt = $ENV{MASK_SALT} // 'unsalted';

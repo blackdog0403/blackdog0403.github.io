@@ -93,6 +93,8 @@ resource "aws_iam_role" "pod_identity" {
       Effect    = "Allow"
       Principal = { Service = "pods.eks.amazonaws.com" }
       Action    = ["sts:AssumeRole", "sts:TagSession"]
+      # Session tags Pod Identity adds, as documented under "Setting Conditions":
+      # https://docs.aws.amazon.com/eks/latest/userguide/pod-id-role.html
       Condition = {
         StringEquals = {
           "aws:RequestTag/eks-cluster-name"           = aws_eks_cluster.this[each.value.cluster].name

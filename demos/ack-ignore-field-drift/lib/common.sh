@@ -80,7 +80,8 @@ ack_logs() { save_logs "$1" ack-system "app.kubernetes.io/instance=ack-$2-contro
 lbc_logs() { save_logs "$1" kube-system "app.kubernetes.io/name=aws-load-balancer-controller" lbc; }
 
 # CloudTrail Event history lags by up to ~15 minutes. Events are saved for the
-# run window with the caller's role name. CT_WAIT=0 skips the wait.
+# run window with the caller's role name. Only the test roles ("$PREFIX-*") are
+# kept, so other principals' events never land in results/. CT_WAIT=0 skips the wait.
 collect_cloudtrail() { # lookup attribute key, then values (e.g. EventName DeregisterTargets ...)
   local key=$1 v; shift
   echo "$(now) waiting ${CT_WAIT:-900}s for CloudTrail delivery"
@@ -88,9 +89,10 @@ collect_cloudtrail() { # lookup attribute key, then values (e.g. EventName Dereg
   for v in "$@"; do
     awsx cloudtrail lookup-events --start-time "$START_ISO" --end-time "$(now)" \
       --lookup-attributes "AttributeKey=$key,AttributeValue=$v" --output json \
-      | jq -c '.Events[].CloudTrailEvent | fromjson
+      | jq -c --arg p "$PREFIX-" '.Events[].CloudTrailEvent | fromjson
           | {eventTime, eventName, role: .userIdentity.sessionContext.sessionIssuer.userName,
-             readOnly, errorCode, requestParameters}' \
+             readOnly, errorCode, requestParameters}
+          | select((.role // "") | startswith($p))' \
       | sort | save "cloudtrail-$v.jsonl"
   done
 }
@@ -273,9 +275,12 @@ pods_registered() { # cluster: every ready Pod IP is a non-draining target
   [[ -n $ips ]] || return 1
   for ip in $ips; do grep -qx "$ip" <<<"$t" || return 1; done
 }
-pods_absent() { # cluster: no ready Pod IP is a non-draining target
-  local t ip; t=$(active_targets)
-  for ip in $(pod_ips "$1"); do grep -qx "$ip" <<<"$t" && return 1; done
+pods_absent() { # cluster: no ready Pod IP is a non-draining target. A failed read or no ready Pod fails.
+  local t ip ips
+  ips=$(pod_ips "$1") && [[ -n $ips ]] || return 1
+  t=$(tg_targets) || return 1
+  t=$(awk '$3 != "draining" {print $1}' <<<"$t")
+  for ip in $ips; do grep -qx "$ip" <<<"$t" && return 1; done
   return 0
 }
 

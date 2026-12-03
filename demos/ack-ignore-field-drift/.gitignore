@@ -3,6 +3,7 @@
 *.tfstate.*
 *.tfplan
 tfplan*
+*.tfvars
 results/
 .kubeconfig
 *.log

@@ -49,7 +49,7 @@ All resources are tagged `Project = <prefix>-test`. The default prefix is `ackif
 |-----------|---------|--------|
 | ACK elbv2-controller | 1.11.0 (chart `oci://public.ecr.aws/aws-controllers-k8s/elbv2-chart`) | [7bd6ec2](https://github.com/aws-controllers-k8s/elbv2-controller/tree/7bd6ec229387599798c1b02e2cf186464a8d2890), [go.mod](https://github.com/aws-controllers-k8s/elbv2-controller/blob/7bd6ec229387599798c1b02e2cf186464a8d2890/go.mod), [helm/values.yaml `featureGates`](https://github.com/aws-controllers-k8s/elbv2-controller/blob/7bd6ec229387599798c1b02e2cf186464a8d2890/helm/values.yaml) |
 | ACK sqs-controller | 1.10.0 (chart `oci://public.ecr.aws/aws-controllers-k8s/sqs-chart`) | [3a05c88](https://github.com/aws-controllers-k8s/sqs-controller/tree/3a05c88b64da670a1a8aaea33148279da43fbade), [go.mod](https://github.com/aws-controllers-k8s/sqs-controller/blob/3a05c88b64da670a1a8aaea33148279da43fbade/go.mod), [helm/values.yaml `featureGates`](https://github.com/aws-controllers-k8s/sqs-controller/blob/3a05c88b64da670a1a8aaea33148279da43fbade/helm/values.yaml) |
-| ACK runtime (in both controllers) | v0.68.0 | [v0.68.0](https://github.com/aws-controllers-k8s/runtime/tree/v0.68.0), [features.go](https://github.com/aws-controllers-k8s/runtime/blob/v0.68.0/pkg/featuregate/features.go) |
+| ACK runtime (in both controllers) | v0.68.0 | [72e623a](https://github.com/aws-controllers-k8s/runtime/tree/72e623ac0503426a85efeac86cb36bc9e179ee87), [features.go](https://github.com/aws-controllers-k8s/runtime/blob/72e623ac0503426a85efeac86cb36bc9e179ee87/pkg/featuregate/features.go) |
 | AWS Load Balancer Controller | v3.7.0 (chart 3.7.0, `https://aws.github.io/eks-charts`) | [a440fb6](https://github.com/kubernetes-sigs/aws-load-balancer-controller/tree/a440fb69c1da8846fe6a2b338c0ef7c733829039), [multicluster_manager.go](https://github.com/kubernetes-sigs/aws-load-balancer-controller/blob/a440fb69c1da8846fe6a2b338c0ef7c733829039/pkg/targetgroupbinding/multicluster_manager.go) |
 | nginx | `public.ecr.aws/nginx/nginx:1.29` | |
 
@@ -112,3 +112,5 @@ Everything goes through `lib/mask.pl` before it is written. Account IDs, ARNs (t
 ```
 
 `destroy.sh` runs `cleanup.sh` first. That script deletes the test namespaces, then the ACK Listener, TargetGroup and LoadBalancer, while the controllers still run. It waits until no ALB network interface is left. It stops before Terraform if an ALB, target group or queue with the prefix remains. Then Terraform destroys the stack and asks for confirmation.
+
+If the clusters are already gone, `cleanup.sh` cannot run, so run `terraform destroy` directly.

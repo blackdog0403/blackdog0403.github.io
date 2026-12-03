@@ -29,7 +29,7 @@ cr() { k green -n "$NS" get queue "$1" -o json; }
 cr_is() { cr "$1" | jq -e "$2" > /dev/null; } # name jq-expression
 
 mark "setup: blue creates $Q (VisibilityTimeout 30)"
-cat <<EOF | k blue apply -f -
+manifest=$(cat <<EOF
 apiVersion: v1
 kind: Namespace
 metadata: { name: $NS }
@@ -41,6 +41,9 @@ spec:
   queueName: $Q
   visibilityTimeout: "30"
 EOF
+)
+save a0-blue-queue.yaml <<<"$manifest"
+k blue apply -f - <<<"$manifest"
 k blue -n "$NS" wait --for=condition=ACK.ResourceSynced=True queue/queue --timeout=180s
 QURL=$(k blue -n "$NS" get queue queue -o jsonpath='{.status.queueURL}')
 awsx sqs get-queue-attributes --queue-url "$QURL" --attribute-names All --output json | save a0-aws-attributes.json
@@ -50,7 +53,7 @@ FIELDS="{\"queueURL\": \"$QURL\"}"
 k green create namespace "$NS" --dry-run=client -o yaml | k green apply -f -
 for policy in adopt adopt-or-create; do
   name=queue-$policy-ro
-  cat <<EOF | k green apply -f -
+  manifest=$(cat <<EOF
 apiVersion: sqs.services.k8s.aws/v1alpha1
 kind: Queue
 metadata:
@@ -64,6 +67,9 @@ spec:
   queueName: $Q
   visibilityTimeout: "45"
 EOF
+)
+  save "a0-green-$name.yaml" <<<"$manifest"
+  k green apply -f - <<<"$manifest"
 done
 wait_until 120 "adopt CR marked adopted" cr_is queue-adopt-ro '.metadata.annotations["services.k8s.aws/adopted"] == "true"' || true
 sleep 30
@@ -86,13 +92,22 @@ check A-delete "the queue still exists after the green CRs are deleted" eval '[[
 
 trap - EXIT
 finish
-collect_cloudtrail EventSource sqs.amazonaws.com
+# blue's DeleteQueue (in finish) is the run's last SQS call. Once it shows up in
+# Event history, green's earlier calls have been delivered too. CT_WAIT bounds the wait.
+BLUE_ROLE=$(role_name blue-ack-sqs)
+blue_delete_seen() {
+  awsx cloudtrail lookup-events --start-time "$START_ISO" --end-time "$(now)" \
+    --lookup-attributes AttributeKey=EventName,AttributeValue=DeleteQueue --output json \
+    | jq -e --arg r "$BLUE_ROLE" 'any(.Events[].CloudTrailEvent | fromjson; .userIdentity.sessionContext.sessionIssuer.userName == $r)' > /dev/null
+}
+echo "$(now) waiting up to ${CT_WAIT:-900}s for blue's DeleteQueue in CloudTrail"
+wait_until "${CT_WAIT:-900}" "blue DeleteQueue delivered to CloudTrail" blue_delete_seen || true
+CT_WAIT=0 collect_cloudtrail EventSource sqs.amazonaws.com
 ct_count() { jq -s --arg r "$1" "[.[] | select(.role == \$r and $2)] | length" "$RUN/cloudtrail-sqs.amazonaws.com.jsonl"; }
 WRITES=$(ct_count "$GREEN_ROLE" '.readOnly == false')
 READS=$(ct_count "$GREEN_ROLE" '.readOnly == true')
-# blue's CreateQueue shows the run window has been delivered to Event history.
-DELIVERED=$(ct_count "$(role_name blue-ack-sqs)" '.eventName == "CreateQueue"')
-check A-cloudtrail "green role: $WRITES write and $READS read calls (blue CreateQueue seen: $DELIVERED)" \
+DELIVERED=$(ct_count "$BLUE_ROLE" '.eventName == "DeleteQueue"')
+check A-cloudtrail "green role: $WRITES write and $READS read calls (blue DeleteQueue seen: $DELIVERED)" \
   eval '[[ $WRITES == 0 && $DELIVERED -gt 0 ]]'
 echo "== summary"; cat "$RUN/summary.txt"
 echo "saved: ${RUN#"$DIR"/}"
