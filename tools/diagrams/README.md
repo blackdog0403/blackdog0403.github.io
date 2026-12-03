@@ -12,7 +12,7 @@ Python 3 only, no packages. This one command rebuilds every figure of the TGW se
 
 | Published file | What it is |
 |---|---|
-| `assets/reports/tgw-sg-referencing-pods.html` | The report. The script replaces the kit block and the four figures between the `<!-- bdk:NAME -->` and `<!-- /bdk:NAME -->` markers and leaves the rest alone |
+| `assets/reports/tgw-sg-referencing-pods.html` | The report. The script replaces the kit block and the six figures between the `<!-- bdk:NAME -->` and `<!-- /bdk:NAME -->` markers and leaves the rest alone |
 | `assets/reports/tgw-sg-referencing-pods-assets/fig1-detailed.html` | Figure 1, detailed, as a standalone page (`?lang=en\|ko`, light/dark) |
 
 It also writes a copy of each injected block to `tools/diagrams/out/tgw-sg-referencing-pods/`, so a figure change shows up as a readable diff. These fragments are not published:
@@ -22,6 +22,7 @@ It also writes a copy of each injected block to `tools/diagrams/out/tgw-sg-refer
 | `kit.html` | Kit `<style>` and sprite (icons and arrowheads). One copy per page |
 | `fig1.en.html`, `fig1.ko.html` | Figure 1, concept: a wide SVG plus a phone SVG |
 | `fig2.en.html`, `fig2.ko.html` | Figure 2, strict vs standard mode: a wide SVG plus a phone SVG |
+| `fig3.en.html`, `fig3.ko.html` | Figure 3, without vs with a Network Firewall endpoint on the path: a wide SVG plus a phone SVG |
 
 Edit the figures in the build script and never in the report. Rebuild after changing `_data/design-tokens.yml` or an icon.
 

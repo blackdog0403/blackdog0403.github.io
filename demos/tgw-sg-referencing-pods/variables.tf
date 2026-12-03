@@ -15,6 +15,12 @@ variable "fallback_mode" {
   default     = false
 }
 
+variable "nfw_enabled" {
+  description = "NFW test: route VPC A <-> VPC B through a Network Firewall endpoint inside VPC A"
+  type        = bool
+  default     = false
+}
+
 variable "kubernetes_version" {
   type    = string
   default = "1.35"

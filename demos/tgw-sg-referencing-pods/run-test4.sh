@@ -26,6 +26,7 @@ $K -n $NS rollout status deploy/no-sg --timeout=180s
 # Old pods stay phase=Running while terminating; wait until one pod per app is left.
 for app in with-sg no-sg; do
   for _ in $(seq 60); do [[ $($K -n $NS get pod -l app=$app --no-headers | wc -l) -eq 1 ]] && break; sleep 3; done
+  [[ $($K -n $NS get pod -l app=$app --no-headers | wc -l) -eq 1 ]] || { echo "$app still has more than one pod after 180s" >&2; exit 1; }
 done
 pod_of() { $K -n $NS get pod -l app="$1" -o jsonpath='{.items[0].metadata.name}'; }
 WITH=$(pod_of with-sg); NOSG=$(pod_of no-sg)
