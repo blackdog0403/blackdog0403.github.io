@@ -21,6 +21,10 @@ APP_NS=app           # nginx + TargetGroupBinding, both clusters
 PLATFORM_NS=platform # ACK LoadBalancer, Listener, TargetGroup, blue only
 IFD=services.k8s.aws/ignore-field-drift
 RO=services.k8s.aws/read-only
+# Fixed non-Pod IPs near the top of private subnet 0 (10.70.16.0/20, AZ a), where
+# the VPC CNI on one node does not reach. ip_unused checks no ENI holds them first.
+EXT_IP=10.70.31.250 # test E: registered to the shared TG with the local credentials
+D3_IP=10.70.31.251  # test D3: spec.targets of a second ACK TargetGroup
 
 awsx() { aws ${AWS_PROFILE:+--profile "$AWS_PROFILE"} --region "$REGION" "$@"; }
 TF_OUT=$(terraform output -json 2>/dev/null) || TF_OUT='{}'
@@ -33,6 +37,9 @@ ctx() { echo "$PREFIX-$1"; }
 k() { local c=$1; shift; kubectl --context "$(ctx "$c")" "$@"; }
 h() { local c=$1; shift; helm --kube-context "$(ctx "$c")" "$@"; }
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+expected_runtime() { # seconds, without CT_WAIT
+  echo "expected runtime: about $(( ($1 + 59) / 60 )) min, plus CT_WAIT=${CT_WAIT:-900}s for CloudTrail"
+}
 
 # ---------------- evidence (everything saved goes through lib/mask.pl) ----------------
 mask() { perl "$DIR/lib/mask.pl"; }
@@ -195,6 +202,24 @@ install_lbc() { # cluster
     --wait --timeout 5m
 }
 
+# A restarted LBC starts with an empty targets cache (5 minutes per TG). It does
+# not reconcile a TGB on start: the checkpoint annotation still matches.
+lbc_leader_is_new() { # cluster old-pod
+  local h
+  h=$(k "$1" -n kube-system get lease aws-load-balancer-controller-leader -o jsonpath='{.spec.holderIdentity}') || return 1
+  h=${h%%_*}
+  [[ -n $h && $h != "$2" ]] && k "$1" -n kube-system get pod "$h" > /dev/null 2>&1
+}
+restart_lbc() { # cluster
+  local old
+  old=$(k "$1" -n kube-system get pod -l app.kubernetes.io/name=aws-load-balancer-controller -o jsonpath='{.items[0].metadata.name}')
+  lbc_logs "$1"
+  mark "$1 LBC restart (empty targets cache)"
+  k "$1" -n kube-system rollout restart deploy/aws-load-balancer-controller
+  k "$1" -n kube-system rollout status deploy/aws-load-balancer-controller --timeout=180s
+  wait_until 120 "$1 new LBC Pod holds the leader lease" lbc_leader_is_new "$1" "$old"
+}
+
 # ---------------- platform team: ALB, Listener, TargetGroup on blue (ACK) ----------------
 TG_ARN=
 apply_platform() {
@@ -336,8 +361,33 @@ pods_absent() { # cluster: no ready Pod IP is a non-draining target. A failed re
   for ip in $ips; do grep -qx "$ip" <<<"$t" && return 1; done
   return 0
 }
+ext_registered() { local t; t=$(active_targets) && grep -qx "$EXT_IP" <<<"$t"; }
+ext_absent() { local t; t=$(active_targets) && ! grep -qx "$EXT_IP" <<<"$t"; }
 
-# One line per sample: <time> <cluster>:<ip>:<port>:<state> ...  (IPs masked)
+# "<owner> <ip>" per non-draining target; owner is blue, green, ext or other.
+owned_targets() {
+  local b g t id c
+  b=" $(pod_ips blue | tr '\n' ' ') "
+  g=" $(pod_ips green | tr '\n' ' ') "
+  t=$(active_targets) || return 1
+  for id in $t; do
+    c=other
+    [[ $b == *" $id "* ]] && c=blue
+    [[ $g == *" $id "* ]] && c=green
+    [[ $id == "$EXT_IP" ]] && c=ext
+    echo "$c $id"
+  done
+}
+
+ip_unused() { # ip: no network interface in the VPC holds it (Pods use ENI secondary IPs)
+  local n
+  n=$(awsx ec2 describe-network-interfaces \
+    --filters "Name=vpc-id,Values=$(out vpc_id)" "Name=addresses.private-ip-address,Values=$1" \
+    --query 'length(NetworkInterfaces)' --output text)
+  [[ $n == 0 ]] || { echo "$1 is in use by a network interface; pick another IP in lib/common.sh" | mask >&2; return 1; }
+}
+
+# One line per sample: <time> <owner>:<ip>:<port>:<state> ...  (IPs masked)
 SERIES_PID=
 start_series() {
   (
@@ -352,6 +402,7 @@ start_series() {
         c=other
         [[ $b == *" $id "* ]] && c=blue
         [[ $g == *" $id "* ]] && c=green
+        [[ $id == "$EXT_IP" ]] && c=ext
         line+="$c:$id:$port:$st "
       done < <(tg_targets)
       echo "$(now) ${line:-<none>}" | save_append target-health-series.txt

@@ -28,13 +28,25 @@ Take the values from `results/<run>/versions.txt` of the runs listed below; give
 | Test | Check | Result | Measured | Evidence file |
 |------|-------|--------|----------|---------------|
 | D | D1a spec change without ignore deregisters Pod IPs | | | |
+| D | D1a-recovery LBC does not register the Pod IPs again within D_RECOVERY_WAIT (time or not recovered) | | | |
 | D | D1b controller restart without ignore deregisters Pod IPs | | | |
 | D | D2 restart with ignore keeps Pod IPs | | | |
 | D | D2 healthCheckPath change applied, Pod IPs kept | | | |
-| E | E1 both false: each reconcile removes the other cluster's IPs | | | |
+| D | D3 new TG with spec.targets + ignore spec.targets: ACK registers the IP or not (D3_IP) | | | |
+| D | D3-deleted ACK deletes tg-d3 | | | |
+| E | E1-green both false: green's first reconcile removes blue's IPs | | | |
+| E | E1-blue-cached within its cache TTL, blue's reconcile leaves green's IPs | | | |
+| E | E1a after LBC_CACHE_WAIT: removals in N of M reconciles (per cycle in e1-triggers.txt) | | | |
+| E | E1b after an LBC restart: removals in N of M reconciles | | | |
+| E | E6-true-first / E6-true true TGBs leave the external IP | | | |
+| E | E6-false after the cache TTL, a false reconcile removes the external IP | | | |
 | E | E4 false -> true: Initial data population, no deregistration | | | |
 | E | E2 both true: both clusters' IPs stay | | | |
-| E | E3 deleting a false TGB removes the other cluster's IPs | | | |
+| E | E3i delete green's false TGB within its cache TTL: blue's IPs stay (removed by owner) | | | |
+| E | E3ii delete green's false TGB with an empty cache: blue's IPs removed too (removed by owner) | | | |
+| E5 | E5-right-healthy post order: no sample without a healthy Pod target (max gap) | | | |
+| E5 | E5-right-missing post order: no running Pod missing for more than one sample | | | |
+| E5 | E5-wrong-gap green created false: samples with no healthy Pod target, max gap | | | |
 | A | adopt + read-only: finalizer, adopted, spec from AWS | | | |
 | A | adopt-or-create + read-only: no finalizer, spec kept, skip log | | | |
 | A | green role write calls in CloudTrail = 0 | | | |

@@ -9,6 +9,7 @@
 # Evidence goes to results/test-a-<time>/.
 . "$(dirname "$0")/lib/common.sh"
 evidence_init a
+expected_runtime 240
 record_versions
 NS=$PREFIX-a
 Q=$PREFIX-a-queue

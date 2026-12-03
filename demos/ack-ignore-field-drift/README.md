@@ -4,8 +4,9 @@ Test code for the post on ACK `ignore-field-drift`. A platform team creates an i
 
 | Test | Script | What it changes | What it proves |
 |------|--------|-----------------|----------------|
-| D | `run-test-d.sh` | TG CR spec and ACK controller restarts on blue, with and without `ignore-field-drift: spec.targets` | Without ignore, ACK deregisters the Pod IPs LBC registered. With ignore, the Pod IPs stay and the health check change still applies |
-| E | `run-test-e.sh` | `multiClusterTargetGroup` on blue and green TGBs for the same TG; deletes a TGB | Two LBCs with `false` keep removing each other's IPs; `true` lets them coexist; deleting a `false` TGB removes the other cluster's IPs |
+| D | `run-test-d.sh` | TG CR spec and ACK controller restarts on blue, with and without `ignore-field-drift: spec.targets`; a second TG CR `<prefix>-tg-d3` with `spec.targets` and the ignore (D3) | Without ignore, ACK deregisters the Pod IPs LBC registered, and LBC does not put them back while nothing else changes (watched for `D_RECOVERY_WAIT`). With ignore, the Pod IPs stay and the health check change still applies. D3 shows whether ACK registers `spec.targets` on a new TG when that field is ignored |
+| E | `run-test-e.sh` | `multiClusterTargetGroup` on blue and green TGBs for the same TG; waits past the LBC targets cache or restarts LBC before a reconcile; registers one non-Pod IP with the local credentials; deletes a `false` TGB twice | Two LBCs with `false` remove each other's IPs once their 5-minute targets cache has expired or after a restart, on every reconcile; within the cache TTL they miss IPs added after the cache was filled. `true` lets them coexist and leaves the external IP; a `false` reconcile removes it. Deleting a `false` TGB removes only the targets in that LBC's cache: its own IPs within the TTL, every IP with an empty cache |
+| E5 | `run-test-e5.sh` | An LBC blue/green handover in the post's order, then in a wrong order (green created `false`) | The post's order keeps a healthy Pod target in every sample; the wrong order leaves a gap with no healthy target. Reports the longest gap and Pods missing for more than one sample |
 | A | `run-test-a.sh` | Two read-only Queue CRs on green for a queue blue created | `adopt` + read-only adds a finalizer and `adopted`, and overwrites spec with AWS values. `adopt-or-create` + read-only keeps spec and only logs the diff. Green's role makes no AWS write |
 | B | `run-test-b.sh` | Removes only the read-only annotation, with the IgnoreFieldDrift gate off, then on | Gate off: the annotation change alone does not reconcile, a spec change does. Gate on: the annotation change reconciles at once |
 
@@ -13,11 +14,17 @@ Test code for the post on ACK `ignore-field-drift`. A platform team creates an i
 D  ACK TG CR (blue) ──spec change / restart──> ACK reconciles ──> DeregisterTargets(Pod IPs)
    + ignore spec.targets ──same changes──────> ACK reconciles ──> ModifyTargetGroup only, Pod IPs stay
 
+   D3 new TG CR, spec.targets [non-Pod IP] + ignore spec.targets ──> CreateTargetGroup, RegisterTargets or not
+
 E  blue LBC (false) ─register blue IPs─┐
-                                       ├─ same TG ─> each reconcile removes the other cluster's IPs
-   green LBC (false) ─register green IPs┘
+                                       ├─ same TG ─> a reconcile with a fresh cache (expired or restarted)
+   green LBC (false) ─register green IPs┘           removes the other cluster's IPs; a cached one misses them
+   external IP (local credentials) ─> true leaves it, false removes it
    both true ─> each removes only IPs in its own aws-lbc-targets-* ConfigMap ─> both stay
-   delete a false TGB ─> cleanup deregisters every target in the TG
+   delete a false TGB ─> cleanup deregisters every target in that LBC's cache
+
+E5 blue false -> true, green created true, blue 2->0 / green 0->2 one at a time, delete blue TGB ─> no gap
+   green created false instead ─> green's first reconcile removes blue's IPs ─> gap until green's Pods are healthy
 
 A  blue Queue CR ──CreateQueue──> SQS queue (VisibilityTimeout 30)
    green adopt + RO (45)           ─read─> finalizer, adopted=true, spec becomes 30
@@ -28,7 +35,7 @@ B  green adopt-or-create + RO (40), remove RO
    gate on  ─> reconcile at once ───────────────────────────> AWS 40
 ```
 
-Each script prints `RESULT <check>: PASS|FAIL - <what>` and a summary at the end. Test E runs its steps in the order E1, E4, E2, E3, so each step starts from the state the last one left.
+Each script prints `RESULT <check>: PASS|FAIL - <what>` and a summary at the end. Test E runs its steps in the order E1, E1a, E1b, E6 (register), E4, E2, E6 (false), E3i, E3ii, so each step starts from the state the last one left.
 
 ## What it creates
 
@@ -39,7 +46,14 @@ Terraform (`main.tf`, `iam.tf`):
 - A security group for the internal ALB (HTTP from the VPC only) and a rule that lets it reach the Pods on port 80.
 - EKS Pod Identity roles: ACK elbv2 (blue), ACK sqs (blue, green), LBC (blue, green). Write actions are limited to resources named `<prefix>-*`, and the LBC role can only describe and register or deregister targets.
 
-`setup-addons.sh` (Helm, after apply): ACK elbv2-controller on blue, ACK sqs-controller on both, LBC on both. The test scripts create the ALB, Listener and TargetGroup with ACK on blue (`scheme: internal`), and the SQS queues.
+`setup-addons.sh` (Helm, after apply): ACK elbv2-controller on blue, ACK sqs-controller on both, LBC on both. The test scripts create the ALB, Listener and TargetGroup with ACK on blue (`scheme: internal`), and the SQS queues. Test D also creates and deletes a second TargetGroup `<prefix>-tg-d3` through ACK (no listener).
+
+Two scripts make AWS writes with your own credentials, not through a controller:
+
+- `run-test-e.sh` registers `10.70.31.250:80` to `<prefix>-tg` (`aws elbv2 register-targets`) and deregisters it at the end, even on an error or Ctrl-C.
+- `run-test-d.sh` puts `10.70.31.251:80` into the `spec.targets` of `<prefix>-tg-d3`; any registration is made by ACK's role.
+
+Both IPs sit near the top of private subnet 0 (`10.70.16.0/20`, AZ `a`) and are not Pods. They are set in `lib/common.sh` (`EXT_IP`, `D3_IP`), and the scripts stop if a network interface in the VPC already holds one of them. Your credentials need `elasticloadbalancing:RegisterTargets` and `DeregisterTargets` on `<prefix>-tg`, and `ec2:DescribeNetworkInterfaces`.
 
 All resources are tagged `Project = <prefix>-test`. The default prefix is `ackifd`.
 
@@ -60,7 +74,7 @@ The gate is the Helm value `featureGates.IgnoreFieldDrift`. The chart renders it
 ## Prerequisites
 
 - Terraform >= 1.6, AWS CLI v2, kubectl, Helm 3.8+ (OCI charts), jq, perl, openssl
-- An AWS account where you may create these resources. They are billable: two EKS clusters, two EC2 nodes, a NAT gateway, a public IPv4 address, an ALB while tests D and E run. Destroy everything when you are done.
+- An AWS account where you may create these resources. They are billable: two EKS clusters, two EC2 nodes, a NAT gateway, a public IPv4 address, an ALB while tests D, E and E5 run. Destroy everything when you are done.
 
 Credentials come from the standard AWS environment (`AWS_PROFILE` or any other method the AWS CLI and Terraform support). The scripts use `AWS_REGION`, then `AWS_DEFAULT_REGION`, default `ap-northeast-2`. Terraform uses the `region` variable, same default. If you change the Region, set both.
 
@@ -82,20 +96,51 @@ export KUBECONFIG=$PWD/.kubeconfig
 # 3. Tests, in this order (E reuses the ALB and TargetGroup that D creates)
 ./run-test-d.sh
 ./run-test-e.sh
+./run-test-e5.sh
 ./run-test-a.sh
 ./run-test-b.sh
 ```
 
 Each script deletes its own test namespaces when it ends, even on an error or Ctrl-C. The ACK ALB, Listener and TargetGroup in namespace `platform` stay until `cleanup.sh`.
 
-Each script ends by waiting `CT_WAIT` seconds (default 900) for CloudTrail Event history and then saves the matching events. `CT_WAIT=0` skips the wait, and the CloudTrail files may then be incomplete. Other knobs: `SERIES_INTERVAL` (target health sample interval, default 5s) and `B_WAIT` (test B observation window, default 120s).
+Each script ends by waiting `CT_WAIT` seconds (default 900) for CloudTrail Event history and then saves the matching events. `CT_WAIT=0` skips the wait, and the CloudTrail files may then be incomplete. Each script prints its expected runtime at the start.
+
+| Script | Expected runtime with the defaults, plus `CT_WAIT` |
+|--------|-------------------------------------|
+| `run-test-d.sh` | about 23 min (10 of them the D1a recovery watch) |
+| `run-test-e.sh` | about 73 min (E1a waits `LBC_CACHE_WAIT` 3 times, E6 once more) |
+| `run-test-e5.sh` | about 26 min |
+| `run-test-a.sh` | about 4 min, then up to `CT_WAIT` for blue's DeleteQueue |
+| `run-test-b.sh` | about 7 min |
+
+| Knob | Default | Used by | What it sets |
+|------|---------|---------|--------------|
+| `CT_WAIT` | 900 | all | Seconds to wait for CloudTrail before saving events |
+| `SERIES_INTERVAL` | 5 | D, E, E5 | Seconds between target health samples |
+| `B_WAIT` | 120 | B | Test B observation window |
+| `D_RECOVERY_WAIT` | 600 | D | Seconds after D1a's removal to watch for LBC to register the Pod IPs again |
+| `D3_WAIT` | 120 | D | Seconds to wait for ACK to register the D3 target |
+| `LBC_CACHE_WAIT` | 330 | E | Seconds to wait so the LBC targets cache (5 min per TG) has expired |
+| `E_CYCLES` | 3 | E | Cycles in E1a and E1b; each cycle starts one reconcile on blue and one on green |
+| `OBSERVE_WAIT` | 60 | E | Seconds to watch, after each scale, for the other cluster's IPs to leave |
+| `E5_STEP_WAIT` | 30 | E5 | Pause after creating green's TGB and after each blue scale-down |
+| `E5_HEALTHY_WAIT` | 180 | E5 | Upper bound on waiting for green's new targets to turn healthy |
+| `E5_SETTLE` | 60 | E5 | Watch after deleting blue's TGB |
+
+### Why test E waits or restarts LBC
+
+LBC v3.7.0 keeps each target group's targets in a cache for 5 minutes ([targets_manager.go](https://github.com/kubernetes-sigs/aws-load-balancer-controller/blob/a440fb69c1da8846fe6a2b338c0ef7c733829039/pkg/targetgroupbinding/targets_manager.go), `defaultTargetsCacheTTL`). Until the entry expires, a reconcile reads AWS again only for the cached targets that are not healthy, so it does not see targets another cluster added after the cache was filled. TGB deletion (`cleanupTargets`) uses the same cached list. A restarted LBC starts with an empty cache, and it does not reconcile a TGB on start because the checkpoint annotation still matches; the scripts scale the Deployment to start a reconcile. LBC's own resync (`--sync-period`) is 10 hours.
 
 ## Evidence
 
 Each run writes to `results/test-<id>-<UTC time>/` (gitignored):
 
 - `console.txt`, `timeline.txt`, `summary.txt`
-- `target-health-series.txt`: one line per sample, `<cluster>:<ip>:<port>:<state>` per target (D, E)
+- `target-health-series.txt`: one line per sample, `<owner>:<ip>:<port>:<state>` per target, owner `blue`, `green`, `ext` (the external IP) or `other` (D, E)
+- `e1-triggers.txt` (E): one line per scale in E1, E1a and E1b: whether the other cluster's IPs were removed, after how many seconds, and whether the scaled cluster's own Pods were all registered
+- `e3i-targets-*.txt`, `e3ii-targets-*.txt` (E): targets by owner before a TGB delete and the ones it removed
+- `e5-<order>-series.txt` (E5): per sample, the ready Pod IPs of both clusters and every target with its state; `e5-<order>-gaps.txt`: samples with no healthy or no registered Pod target, the longest such gap, and every Pod missing from the TG for more than one sample
+- `d3-tg-cr.yaml`, `d3-target-health.json` (D)
 - CR and TGB YAML or JSON before and after each step, `describe-target-*` output, LBC `aws-lbc-targets-*` ConfigMaps (E)
 - controller logs (`logs-<cluster>-<controller>.txt`), captured before every controller restart
 - `cloudtrail-<event>.jsonl`: event time, name, caller role name, readOnly, error and request parameters
@@ -113,6 +158,6 @@ Everything goes through `lib/mask.pl` before it is written. Account IDs, ARNs (t
 ./destroy.sh
 ```
 
-`destroy.sh` runs `cleanup.sh` first. That script deletes the test namespaces, then the ACK Listener, TargetGroup and LoadBalancer, while the controllers still run. It waits until no ALB network interface is left. It stops before Terraform if an ALB, target group or queue with the prefix remains. Then Terraform destroys the stack and asks for confirmation.
+`destroy.sh` runs `cleanup.sh` first. That script deletes the test namespaces, then the ACK Listener, TargetGroups (`tg`, and `tg-d3` if test D stopped before deleting it) and LoadBalancer, while the controllers still run. An external target test E left behind goes with `<prefix>-tg`. It waits until no ALB network interface is left. It stops before Terraform if an ALB, target group or queue with the prefix remains. Then Terraform destroys the stack and asks for confirmation.
 
 If the clusters are already gone, `cleanup.sh` cannot run, so run `terraform destroy` directly.

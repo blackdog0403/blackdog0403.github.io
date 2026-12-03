@@ -8,10 +8,11 @@
 # Times are measured by polling GetQueueAttributes every 2s.
 # Evidence goes to results/test-b-<time>/.
 . "$(dirname "$0")/lib/common.sh"
+B_WAIT=${B_WAIT:-120}
 evidence_init b
+expected_runtime $(( 180 + 2 * B_WAIT ))
 record_versions
 NS=$PREFIX-b
-B_WAIT=${B_WAIT:-120}
 QURL_B_OFF= QURL_B_ON=
 qurl() {
   case $1 in
