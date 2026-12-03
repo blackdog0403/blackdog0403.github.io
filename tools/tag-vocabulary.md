@@ -60,7 +60,7 @@ Rules:
 | 2018-01-12-create-configmap.markdown | Kubernetes, kubectl, ConfigMap |
 | 2018-01-12-spring-–-inject-value-into-static-variables.markdown | Java, Spring, Dependency injection |
 | 2018-03-29-spring-–-instralling-vagrant-on-windows10home.markdown | Apache Bench, Performance testing, Linux, Ubuntu |
-| 2026-11-24-tgw-sg-referencing-pods.md | Transit Gateway, Security group referencing, Amazon EKS, Security groups for Pods, Amazon VPC CNI, VPC Flow Logs, AWS Network Firewall |
+| 2026-11-24-tgw-sg-referencing-pods.md | Transit Gateway, Security group referencing, Amazon EKS, Security groups for Pods, Amazon VPC CNI, AWS Network Firewall |
 
 Notes on a few posts whose file names mislead:
 

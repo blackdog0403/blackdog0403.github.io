@@ -383,13 +383,14 @@ def fig2_narrow():
 # ============================================================================ Figure 3
 # rows: test 1 (no firewall on the path) and the NFW test. n is the ALIAS key
 ROWS3 = [
-    dict(tag="1", n=1, ok=True, ip="10.50.1.67", fw=False,
+    # The two rows ran on different days (the environment was rebuilt), hence different Pod IPs.
+    dict(tag="1", n=1, ok=True, ip="10.50.1.67", fw=False, date=("Run on 2026-11-24", "2026-11-24 테스트"),
          judge=("Judged by sg-pod", "출발지 SG: sg-pod"), match=("match", "규칙과 일치"),
          res=("Allowed", "허용"), r1=("HTTP 200", "HTTP 200"), r2=("Flow Logs: ACCEPT", "Flow Logs: ACCEPT"),
          n_path=("Path: Pod IP 10.50.1.67 → TGW", "경로: Pod IP 10.50.1.67 → TGW"),
          n_rule=("sg-db: 8080 ← sg-pod, match", "sg-db: 8080 ← sg-pod 규칙과 일치"),
          n_res=("Allowed · HTTP 200 · ACCEPT", "허용 · HTTP 200 · ACCEPT")),
-    dict(tag="NFW", n="nfw", ok=False, ip="10.50.1.123", fw=True,
+    dict(tag="NFW", n="nfw", ok=False, ip="10.50.1.123", fw=True, date=("Run on 2026-12-03", "2026-12-03 테스트"),
          judge=("Same sg-pod rule", "같은 sg-pod 규칙"), match=("no match", "맞는 규칙 없음"),
          res=("Blocked", "차단"), r1=("timeout", "timeout"), r2=("Flow Logs: REJECT", "Flow Logs: REJECT"),
          n_path=("Path: Pod IP 10.50.1.123 → NFW endpoint → TGW", "경로: Pod IP 10.50.1.123 → NFW endpoint → TGW"),
@@ -424,6 +425,7 @@ def fig3_wide():
         # row header: test badge and alias, above the row's cards
         w = 12 + len(r["tag"]) * 12.5 * 0.62
         s += tag(24 + w / 2, y - 15, r["tag"], k, 20, 12.5) + t(round(34 + w), y - 10.5, *ALIAS[r["n"]], 12.5, 700, k)
+        s += t(816, y - 10.5, *r["date"], 12, 400, "muted", "end")
         # Pod: the same Pod settings in both rows
         s += rect(14, y, 132, 92, "card", 8) + icon(POD, 22, y + 8, 30)
         s += t(58, y + 28, "with-sg Pod", None, 14, 700)
@@ -466,9 +468,9 @@ def fig3_wide():
 def fig3_narrow():
     s = ""
     for i, r in enumerate(ROWS3):
-        y = 8 + i * 176
+        y = 8 + i * 194
         k = "ok" if r["ok"] else "deny"
-        s += rect(8, y, 344, 164, "okbox" if r["ok"] else "denybox", 10)
+        s += rect(8, y, 344, 182, "okbox" if r["ok"] else "denybox", 10)
         w = 12 + len(r["tag"]) * 13 * 0.62
         s += tag(20 + w / 2, y + 22, r["tag"], k, 22, 13) + t(round(28 + w), y + 27, *ALIAS[r["n"]], 14, 700, k)
         cy = y + 58
@@ -481,15 +483,16 @@ def fig3_narrow():
         s += path(f"M226,{cy} L302,{cy}", "ok") if r["ok"] else path(f"M226,{cy} L298,{cy}", "deny", "stop")
         s += icon(TGW, 250, cy - 13, 26) + mark(326, cy, r["ok"], 12)
         s += lines(20, y + 96, [("Pod: with-sg Pod · strict mode (default)", "Pod: with-sg Pod · strict 모드(기본값)", 12, 400, "muted"),
-                                (*r["n_path"], 12, 400, "ink"), (*r["n_rule"], 12, 400, "ink")], 18)
-        s += t(20, y + 152, *r["n_res"], 13, 700, k)
-    y = 374
+                                (*r["n_path"], 12, 400, "ink"), (*r["n_rule"], 12, 400, "ink"),
+                                (*r["date"], 12, 400, "muted")], 18)
+        s += t(20, y + 170, *r["n_res"], 13, 700, k)
+    y = 410
     for j, r in enumerate(FIG3_LINES):
         s += legend_line(20, y + j * 22, *r)
-    s += legend_icon(20, 452, POD, "Pod", "Pod", size=18) + legend_icon(100, 452, TGW, "Transit Gateway", "Transit Gateway", size=18)
-    s += legend_icon(20, 476, NFW, "Network Firewall endpoint", "Network Firewall endpoint", size=18)
-    s += credit_narrow(504)
-    return svg(360, 528, s, *FIG3_LABEL, cls="bdk-narrow")
+    s += legend_icon(20, 488, POD, "Pod", "Pod", size=18) + legend_icon(100, 488, TGW, "Transit Gateway", "Transit Gateway", size=18)
+    s += legend_icon(20, 512, NFW, "Network Firewall endpoint", "Network Firewall endpoint", size=18)
+    s += credit_narrow(540)
+    return svg(360, 564, s, *FIG3_LABEL, cls="bdk-narrow")
 
 
 # ============================================================================ pages and report
