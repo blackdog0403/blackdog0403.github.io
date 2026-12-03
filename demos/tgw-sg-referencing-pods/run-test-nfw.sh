@@ -43,7 +43,14 @@ spec:
       containers:
         - { name: c, image: public.ecr.aws/amazonlinux/amazonlinux:2023, command: [sleep, infinity] }
 EOF
+echo "== aws-node env"
+$K -n kube-system get ds aws-node -o jsonpath='{range .spec.template.spec.containers[0].env[*]}{.name}={.value}{"\n"}{end}' \
+  | grep -E 'ENABLE_POD_ENI|POD_SECURITY_GROUP_ENFORCING_MODE|EXTERNALSNAT'
+# A Pod left over from test 4 keeps standard mode; recreate it.
+$K -n $NS rollout restart deploy/with-sg
 $K -n $NS rollout status deploy/with-sg --timeout=180s
+# Old pods stay phase=Running while terminating; wait until one is left.
+for _ in $(seq 60); do [[ $($K -n $NS get pod -l app=with-sg --no-headers | wc -l) -eq 1 ]] && break; sleep 3; done
 WITH=$($K -n $NS get pod -l app=with-sg -o jsonpath='{.items[0].metadata.name}')
 $K -n $NS get pod -o wide
 echo "pod-eni: $($K -n $NS get pod "$WITH" -o jsonpath='{.metadata.annotations.vpc\.amazonaws\.com/pod-eni}')"
@@ -71,8 +78,9 @@ aws logs filter-log-events ${AWS_PROFILE:+--profile "$AWS_PROFILE"} --region "$R
   --start-time "$START_MS" --filter-pattern '[iface, src, dst, sport, dport=8080, ...]' \
   --query 'events[].message' --output text | tr '\t' '\n'
 echo "-- NFW flow log entries to $TARGET:8080"
-aws logs filter-log-events ${AWS_PROFILE:+--profile "$AWS_PROFILE"} --region "$REGION" --log-group-name "$NFW_LOG" \
+NFW_ENTRIES=$(aws logs filter-log-events ${AWS_PROFILE:+--profile "$AWS_PROFILE"} --region "$REGION" --log-group-name "$NFW_LOG" \
   --start-time "$START_MS" --filter-pattern "\"$TARGET\"" --query 'events[].message' --output text \
-  | tr '\t' '\n' | grep '"dest_port":8080' | head -10 || echo "(none)"
+  | tr '\t' '\n' | grep '"dest_port":8080' || true)
+if [[ -n "$NFW_ENTRIES" ]]; then head -10 <<< "$NFW_ENTRIES"; else echo "(none)"; fi
 echo "pod IP: $($K -n $NS get pod "$WITH" -o jsonpath='{.status.podIP}')"
 echo "saved: $RESULT"

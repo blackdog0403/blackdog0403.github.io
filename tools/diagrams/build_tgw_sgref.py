@@ -302,7 +302,7 @@ FIG2_LABEL = ("Figure 2. What sg-db sees by mode. In strict mode, Test 1 · Pod 
               "rule only is blocked; Test 4b · Standard mode, node SG rule added allows every Pod on the node",
               "그림 2. 모드에 따라 sg-db에 보이는 출발지. strict 모드의 테스트 1 · sg-pod가 붙은 Pod는 Pod IP가 그대로 "
               "유지되어 sg-pod 규칙으로 허용됩니다. standard 모드에서 EXTERNALSNAT=false이면 노드 IP로 SNAT되므로, "
-              "테스트 4a(standard 모드, sg-pod 규칙만)에서는 차단되고 테스트 4b(standard 모드, 노드 SG 규칙 추가)에서는 "
+              "테스트 4a · standard 모드, sg-pod 규칙만에서는 차단되고, 테스트 4b · standard 모드, 노드 SG 규칙 추가에서는 "
               "그 노드의 모든 Pod가 허용됩니다")
 
 
@@ -427,7 +427,7 @@ def fig3_wide():
         # Pod: the same Pod settings in both rows
         s += rect(14, y, 132, 92, "card", 8) + icon(POD, 22, y + 8, 30)
         s += t(58, y + 28, "with-sg Pod", None, 14, 700)
-        s += t(22, y + 60, "strict mode", "strict 모드", 12, 700, "acc") + t(22, y + 78, "EXTERNALSNAT=true", None, 12, 400, "muted")
+        s += t(22, y + 60, "strict mode (default)", "strict 모드(기본값)", 12, 700, "acc") + t(22, y + 78, "EXTERNALSNAT=true", None, 12, 400, "muted")
         # source as it leaves the node
         s += path(f"M146,{cy} L164,{cy}", "plain")
         s += rect(166, y, 116, 92, "card", 8) + icon(ENI, 248, y + 8, 26)
