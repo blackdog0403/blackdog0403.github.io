@@ -53,6 +53,8 @@ All resources are tagged `Project = <prefix>-test`. The default prefix is `ackif
 | AWS Load Balancer Controller | v3.7.0 (chart 3.7.0, `https://aws.github.io/eks-charts`) | [a440fb6](https://github.com/kubernetes-sigs/aws-load-balancer-controller/tree/a440fb69c1da8846fe6a2b338c0ef7c733829039), [multicluster_manager.go](https://github.com/kubernetes-sigs/aws-load-balancer-controller/blob/a440fb69c1da8846fe6a2b338c0ef7c733829039/pkg/targetgroupbinding/multicluster_manager.go) |
 | nginx | `public.ecr.aws/nginx/nginx:1.29` | |
 
+These are the intended versions. Each run records the versions actually in use (EKS, node AMI, add-ons, Helm releases, controller and nginx image digests, local CLIs) in `results/<run>/versions.txt`, and `setup-addons.sh` does the same in `results/setup-<UTC time>/versions.txt`.
+
 The gate is the Helm value `featureGates.IgnoreFieldDrift`. The chart renders it into `--feature-gates` (default `false`). Changing it restarts the controller, and the restart reconciles every CR. The scripts take that into account.
 
 ## Prerequisites

@@ -10,6 +10,7 @@
 # periodic reconcile is 30-45 minutes. Evidence goes to results/test-e-<time>/.
 . "$(dirname "$0")/lib/common.sh"
 evidence_init e
+record_versions
 
 finish() {
   trap '' INT TERM HUP; set +e

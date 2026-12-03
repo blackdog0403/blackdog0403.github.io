@@ -39,11 +39,15 @@ mask() { perl "$DIR/lib/mask.pl"; }
 save() { mask > "$RUN/$1"; }         # stdin -> results/<run>/<file>
 save_append() { mask >> "$RUN/$1"; }
 
-evidence_init() { # test id
+evidence_dir() { # name -> RUN=results/<name>-<UTC time>/
   # Per-run salt keeps masked tokens stable inside the run; it is never written to disk.
   MASK_SALT=$(openssl rand -hex 16); export MASK_SALT
-  RUN="$DIR/results/test-$1-$(date -u +%Y%m%dT%H%M%SZ)"
+  RUN="$DIR/results/$1-$(date -u +%Y%m%dT%H%M%SZ)"
   mkdir -p "$RUN"
+}
+
+evidence_init() { # test id
+  evidence_dir "test-$1"
   # tee ignores signals so the cleanup traps can still write after Ctrl-C.
   exec > >(trap '' INT TERM HUP; mask | tee "$RUN/console.txt") 2>&1
   START_ISO=$(now)
@@ -95,6 +99,53 @@ collect_cloudtrail() { # lookup attribute key, then values (e.g. EventName Dereg
           | select((.role // "") | startswith($p))' \
       | sort | save "cloudtrail-$v.jsonl"
   done
+}
+
+# ---------------- versions actually in use ----------------
+# README "Versions" lists the intended pins. This writes what is really running to
+# $RUN/versions.txt with read-only calls. Clusters are labelled blue/green, not by
+# name. A failed read leaves its value empty (the error goes to the console) and
+# does not stop the run.
+pod_images() { # cluster namespace selector -> "<ns>/<pod> <container> image=... imageID=..."
+  k "$1" -n "$2" get pod -l "$3" -o json | jq -r --arg ns "$2" '.items[] | .metadata.name as $p
+    | .status.containerStatuses[]? | "\($ns)/\($p) \(.name) image=\(.image) imageID=\(.imageID)"' || true
+}
+
+record_versions() {
+  local c name ng a
+  {
+    set +e
+    echo "recorded $(now) region $REGION"
+    echo "intended ack-elbv2 $ACK_ELBV2_VERSION, ack-sqs $ACK_SQS_VERSION, lbc chart $LBC_VERSION, nginx $NGINX_IMAGE"
+    echo "== local"
+    echo "terraform $(terraform version -json | jq -r .terraform_version)"
+    echo "terraform-provider-aws $(awk '/"registry.terraform.io\/hashicorp\/aws"/ {f=1} f && $1 == "version" {gsub(/"/, "", $3); print $3; exit}' .terraform.lock.hcl) (.terraform.lock.hcl)"
+    echo "aws $(aws --version 2>&1)"
+    echo "kubectl $(kubectl version --client -o json | jq -r .clientVersion.gitVersion)"
+    echo "helm $(helm version --short)"
+    echo "jq $(jq --version)"
+    for c in blue green; do
+      name=$(cluster_name "$c")
+      echo "== $c eks"
+      awsx eks describe-cluster --name "$name" --query 'cluster.[version,platformVersion]' --output text \
+        | awk '{print "kubernetes " $1 " platform " $2}'
+      for ng in $(awsx eks list-nodegroups --cluster-name "$name" --query nodegroups --output text); do
+        awsx eks describe-nodegroup --cluster-name "$name" --nodegroup-name "$ng" \
+          --query 'nodegroup.[releaseVersion,amiType,join(`,`,instanceTypes)]' --output text \
+          | awk -v n="$ng" '{print "nodegroup " n " release " $1 " amiType " $2 " instanceTypes " $3}'
+      done
+      for a in $(awsx eks list-addons --cluster-name "$name" --query addons --output text); do
+        echo "addon $a $(awsx eks describe-addon --cluster-name "$name" --addon-name "$a" --query addon.addonVersion --output text)"
+      done
+      echo "== $c helm"
+      h "$c" list -A -o json | jq -r '.[] | "\(.namespace)/\(.name) chart \(.chart) app \(.app_version) revision \(.revision) \(.status)"'
+      echo "== $c images"
+      pod_images "$c" ack-system app.kubernetes.io/instance
+      pod_images "$c" kube-system app.kubernetes.io/name=aws-load-balancer-controller
+      pod_images "$c" "$APP_NS" app=web
+    done
+    :
+  } | save versions.txt
 }
 
 # ---------------- add-ons ----------------
@@ -232,6 +283,8 @@ spec:
   ports: [{ port: 80, targetPort: 80 }]
 EOF
   k "$1" -n "$APP_NS" rollout status deploy/web --timeout=180s
+  # record_versions runs before the test creates nginx, so add its digest here.
+  [[ -z ${RUN:-} ]] || { echo "== $1 images after apply_app"; pod_images "$1" "$APP_NS" app=web; } | save_append versions.txt
 }
 
 apply_tgb() { # cluster multiClusterTargetGroup(true|false)

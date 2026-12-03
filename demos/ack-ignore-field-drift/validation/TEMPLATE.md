@@ -4,14 +4,24 @@ Copy this file to `YYYY-MM-DD.md` and fill it in from `results/` (already masked
 
 ## Environment
 
+Take the values from `results/<run>/versions.txt` of the runs listed below; give blue and green separately when they differ.
+
 | Item | Value |
 |------|-------|
 | Region | ap-northeast-2 |
-| Kubernetes | |
-| ACK elbv2-controller / runtime | 1.11.0 / v0.68.0 |
-| ACK sqs-controller / runtime | 1.10.0 / v0.68.0 |
-| AWS Load Balancer Controller | v3.7.0 (chart 3.7.0) |
+| Kubernetes / EKS platform version | |
+| Node group AMI release version / AMI type / instance type | / AL2023_ARM_64_STANDARD / t4g.medium |
 | Nodes | 1 x t4g.medium per cluster |
+| EKS add-on vpc-cni | |
+| EKS add-on kube-proxy | |
+| EKS add-on coredns | |
+| EKS add-on eks-pod-identity-agent | |
+| ACK elbv2-controller chart / image / imageID / runtime | 1.11.0 / / / v0.68.0 (go.mod at the tag) |
+| ACK sqs-controller chart / image / imageID / runtime | 1.10.0 / / / v0.68.0 (go.mod at the tag) |
+| AWS Load Balancer Controller chart / app / image / imageID | 3.7.0 / v3.7.0 / / |
+| nginx image / imageID | public.ecr.aws/nginx/nginx:1.29 / |
+| Terraform / AWS provider (.terraform.lock.hcl) | |
+| AWS CLI / kubectl / Helm / jq | |
 
 ## Results
 

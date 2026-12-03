@@ -8,6 +8,7 @@
 # Evidence (masked) goes to results/test-d-<time>/.
 . "$(dirname "$0")/lib/common.sh"
 evidence_init d
+record_versions
 
 finish() {
   trap '' INT TERM HUP; set +e

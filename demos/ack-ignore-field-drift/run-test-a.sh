@@ -9,6 +9,7 @@
 # Evidence goes to results/test-a-<time>/.
 . "$(dirname "$0")/lib/common.sh"
 evidence_init a
+record_versions
 NS=$PREFIX-a
 Q=$PREFIX-a-queue
 GREEN_ROLE=$(role_name green-ack-sqs)

@@ -9,6 +9,7 @@
 # Evidence goes to results/test-b-<time>/.
 . "$(dirname "$0")/lib/common.sh"
 evidence_init b
+record_versions
 NS=$PREFIX-b
 B_WAIT=${B_WAIT:-120}
 QURL_B_OFF= QURL_B_ON=
