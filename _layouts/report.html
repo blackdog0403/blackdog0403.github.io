@@ -8,7 +8,8 @@ layout: post
 
   The report is served from the same origin, so the iframe height follows the
   report document and the report mirrors the blog's light/dark mode itself
-  (see the head script in the report). The language toggle lives in the report.
+  (see the head script in the report). The language toggle lives in the report;
+  the post title, breadcrumb and tab title follow it, using `title_ko` for Korean.
   The post body (a short summary for the feed and no-JS readers) goes above the
   frame and is hidden once the frame fits. Without JavaScript the iframe keeps
   a fixed height and scrolls by itself.
@@ -60,6 +61,28 @@ layout: post
       frame.setAttribute('src', base + (base.indexOf('?') < 0 ? '?' : '&') + 'lang=' + lang);
     }
 
+    /* Show title_ko in the post header, the breadcrumb and the tab title while the report is in Korean.
+       The first guess follows the report's own rule (?lang, then localStorage 'blog-lang'), so the title
+       does not flash; the report's data-lang decides once it has loaded. Meta tags stay in English. */
+    var titles = { en: {{ page.title | jsonify }}, ko: {{ page.title_ko | default: page.title | jsonify }} };
+    var titleEls = [document.querySelector('article header h1'), document.querySelector('#breadcrumb > span:last-child')];
+    var titleSuffix = document.title.indexOf(titles.en) === 0 ? document.title.slice(titles.en.length) : null;
+    function showTitle(l) {
+      var ko = l === 'ko';
+      var t = ko ? titles.ko : titles.en;
+      titleEls.forEach(function (el) {
+        if (!el) return;
+        el.textContent = t;
+        if (ko) el.setAttribute('lang', 'ko'); else el.removeAttribute('lang');
+      });
+      if (titleSuffix !== null) document.title = t + titleSuffix;
+      frame.setAttribute('title', t);
+    }
+    var storedLang = null;
+    try { storedLang = localStorage.getItem('blog-lang'); } catch (e) {}
+    showTitle(lang === 'en' || lang === 'ko' ? lang : (storedLang === 'ko' ? 'ko' : 'en'));
+    var langObserver = null;
+
     function hashId() {
       var h = window.location.hash.slice(1);
       if (!h) return '';
@@ -109,6 +132,13 @@ layout: post
       var d = doc();
       if (!d) return;
       fit();
+
+      /* Follow the report's language toggle with the post title. */
+      showTitle(d.documentElement.getAttribute('data-lang'));
+      if (langObserver) langObserver.disconnect();
+      var MO = (frame.contentWindow && frame.contentWindow.MutationObserver) || window.MutationObserver;
+      langObserver = new MO(function () { showTitle(d.documentElement.getAttribute('data-lang')); });
+      langObserver.observe(d.documentElement, { attributes: true, attributeFilter: ['data-lang'] });
 
       /* Re-fit when the report changes size (language toggle, fonts, images). */
       if (observer) observer.disconnect();
