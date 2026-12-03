@@ -86,9 +86,11 @@ resource "aws_route_table" "a_private" {
     cidr_block     = "0.0.0.0/0"
     nat_gateway_id = aws_nat_gateway.a.id
   }
+  # With nfw_enabled, traffic to VPC B goes through the firewall endpoint first.
   route {
     cidr_block         = local.b_cidr
-    transit_gateway_id = aws_ec2_transit_gateway.this.id
+    transit_gateway_id = var.nfw_enabled ? null : aws_ec2_transit_gateway.this.id
+    vpc_endpoint_id    = var.nfw_enabled ? local.nfw_endpoint_id : null
   }
   depends_on = [aws_ec2_transit_gateway_vpc_attachment.a]
 }
