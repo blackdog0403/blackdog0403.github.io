@@ -51,6 +51,7 @@ $K -n $NS rollout restart deploy/with-sg
 $K -n $NS rollout status deploy/with-sg --timeout=180s
 # Old pods stay phase=Running while terminating; wait until one is left.
 for _ in $(seq 60); do [[ $($K -n $NS get pod -l app=with-sg --no-headers | wc -l) -eq 1 ]] && break; sleep 3; done
+[[ $($K -n $NS get pod -l app=with-sg --no-headers | wc -l) -eq 1 ]] || { echo "with-sg still has more than one pod after 180s" >&2; exit 1; }
 WITH=$($K -n $NS get pod -l app=with-sg -o jsonpath='{.items[0].metadata.name}')
 $K -n $NS get pod -o wide
 echo "pod-eni: $($K -n $NS get pod "$WITH" -o jsonpath='{.metadata.annotations.vpc\.amazonaws\.com/pod-eni}')"
