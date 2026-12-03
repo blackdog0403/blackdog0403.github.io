@@ -6,12 +6,13 @@ groups for Pods" and puts them into the report.
 Writes the published page
     assets/reports/tgw-sg-referencing-pods-assets/fig1-detailed.html
                            Figure 1, detailed, as a standalone page (?lang=en|ko, light/dark)
-copies the kit block and the four figures into assets/reports/tgw-sg-referencing-pods.html
+copies the kit block and the six figures into assets/reports/tgw-sg-referencing-pods.html
 between the <!-- bdk:NAME --> ... <!-- /bdk:NAME --> markers, and keeps a copy of those blocks in
 tools/diagrams/out/tgw-sg-referencing-pods/ (not published; tools/ is excluded from the site):
     kit.html               kit <style> and sprite (icons, arrowheads), once per page
     fig1.en.html / .ko     Figure 1, concept (wide + phone layout), one per language block
     fig2.en.html / .ko     Figure 2, strict vs standard mode (wide + phone layout)
+    fig3.en.html / .ko     Figure 3, without vs with a Network Firewall endpoint on the path (wide + phone layout)
 """
 import re
 from pathlib import Path
@@ -29,16 +30,20 @@ POD, ENI, TGW = "k8s-pod.svg", "Res_Amazon-VPC_Elastic-Network-Interface_48.svg"
 ATT, EKS, EC2 = "Res_AWS-Transit-Gateway_Attachment_48.svg", "Arch_Amazon-Elastic-Kubernetes-Service_48.svg", "Arch_Amazon-EC2_48.svg"
 RT, NAT, FL = "Res_Amazon-VPC_Router_48.svg", "Res_Amazon-VPC_NAT-Gateway_48.svg", "Res_Amazon-VPC_Flow-Logs_48.svg"
 VPC, SUB, EC2G = "Virtual-private-cloud-VPC_32.svg", "Private-subnet_32.svg", "EC2-instance-contents_32.svg"
+NFW = "Res_AWS-Network-Firewall_Endpoints_48.svg"
 # Short aliases for the tests, the same as in the report text: (EN, KO)
 ALIAS = {1: ("Pod with sg-pod", "sg-pod가 붙은 Pod"), 2: ("Pod without a Pod SG", "Pod SG가 없는 Pod"),
          3: ("Referencing turned off", "참조를 끈 경우"),
          "4a": ("Standard mode, sg-pod rule only", "standard 모드, sg-pod 규칙만"),
-         "4b": ("Standard mode, node SG rule added", "standard 모드, 노드 SG 규칙 추가")}
+         "4b": ("Standard mode, node SG rule added", "standard 모드, 노드 SG 규칙 추가"),
+         "nfw": ("NFW endpoint path inside the VPC", "VPC 안 NFW endpoint 경로")}
+NAME = {"nfw": ("NFW test", "NFW 테스트")}  # tests without a number
 
 
 def label(n, lang):
     """Full test label as used in the report, e.g. "Test 1 · Pod with sg-pod"."""
-    return f"Test {n} · {ALIAS[n][0]}" if lang == "en" else f"테스트 {n} · {ALIAS[n][1]}"
+    en, ko = NAME.get(n, (f"Test {n}", f"테스트 {n}"))
+    return f"{en} · {ALIAS[n][0]}" if lang == "en" else f"{ko} · {ALIAS[n][1]}"
 
 
 CREDIT = ("Icons: AWS Architecture Icons; Kubernetes icons, CC BY 4.0", "아이콘: AWS Architecture Icons, Kubernetes 아이콘(CC BY 4.0)")
@@ -297,7 +302,7 @@ FIG2_LABEL = ("Figure 2. What sg-db sees by mode. In strict mode, Test 1 · Pod 
               "rule only is blocked; Test 4b · Standard mode, node SG rule added allows every Pod on the node",
               "그림 2. 모드에 따라 sg-db에 보이는 출발지. strict 모드의 테스트 1 · sg-pod가 붙은 Pod는 Pod IP가 그대로 "
               "유지되어 sg-pod 규칙으로 허용됩니다. standard 모드에서 EXTERNALSNAT=false이면 노드 IP로 SNAT되므로, "
-              "테스트 4a(standard 모드, sg-pod 규칙만)에서는 차단되고 테스트 4b(standard 모드, 노드 SG 규칙 추가)에서는 "
+              "테스트 4a · standard 모드, sg-pod 규칙만에서는 차단되고, 테스트 4b · standard 모드, 노드 SG 규칙 추가에서는 "
               "그 노드의 모든 Pod가 허용됩니다")
 
 
@@ -373,6 +378,121 @@ def fig2_narrow():
     s += legend_icon(20, 628, POD, "Pod", "Pod", size=18) + legend_icon(100, 628, TGW, "Transit Gateway", "Transit Gateway", size=18)
     s += credit_narrow(656)
     return svg(360, 680, s, *FIG2_LABEL, cls="bdk-narrow")
+
+
+# ============================================================================ Figure 3
+# rows: test 1 (no firewall on the path) and the NFW test. n is the ALIAS key
+ROWS3 = [
+    # The two rows ran on different days (the environment was rebuilt), hence different Pod IPs.
+    dict(tag="1", n=1, ok=True, ip="10.50.1.67", fw=False, date=("Run on 2026-11-24", "2026-11-24 테스트"),
+         judge=("Judged by sg-pod", "출발지 SG: sg-pod"), match=("match", "규칙과 일치"),
+         res=("Allowed", "허용"), r1=("HTTP 200", "HTTP 200"), r2=("Flow Logs: ACCEPT", "Flow Logs: ACCEPT"),
+         n_path=("Path: Pod IP 10.50.1.67 → TGW", "경로: Pod IP 10.50.1.67 → TGW"),
+         n_rule=("sg-db: 8080 ← sg-pod, match", "sg-db: 8080 ← sg-pod 규칙과 일치"),
+         n_res=("Allowed · HTTP 200 · ACCEPT", "허용 · HTTP 200 · ACCEPT")),
+    dict(tag="NFW", n="nfw", ok=False, ip="10.50.1.123", fw=True, date=("Run on 2026-12-03", "2026-12-03 테스트"),
+         judge=("Same sg-pod rule", "같은 sg-pod 규칙"), match=("no match", "맞는 규칙 없음"),
+         res=("Blocked", "차단"), r1=("timeout", "timeout"), r2=("Flow Logs: REJECT", "Flow Logs: REJECT"),
+         n_path=("Path: Pod IP 10.50.1.123 → NFW endpoint → TGW", "경로: Pod IP 10.50.1.123 → NFW endpoint → TGW"),
+         n_rule=("sg-db: same 8080 ← sg-pod rule, no match", "sg-db: 같은 8080 ← sg-pod 규칙과 맞지 않음"),
+         n_res=("Blocked · timeout · REJECT", "차단 · timeout · REJECT")),
+]
+FIG3_LABEL = ("Figure 3. The same sg-pod rule without and with a Network Firewall endpoint on the path. Test 1 · Pod with "
+              "sg-pod goes from the Pod IP through the TGW and is judged by sg-pod: allowed. NFW test · NFW endpoint path "
+              "inside the VPC goes from the Pod IP through a Network Firewall endpoint inside VPC A and the TGW, and the "
+              "same sg-pod rule does not match: blocked",
+              "그림 3. 경로에 Network Firewall endpoint가 없을 때와 있을 때 같은 sg-pod 규칙의 결과. 테스트 1 · sg-pod가 "
+              "붙은 Pod는 Pod IP로 TGW를 지나 sg-pod 규칙으로 허용됩니다. NFW 테스트 · VPC 안 NFW endpoint 경로는 Pod "
+              "IP로 VPC A 안의 Network Firewall endpoint와 TGW를 지나며, 같은 sg-pod 규칙과 맞지 않아 차단됩니다")
+FIG3_LINES = [("plain", "Inside VPC A, before any judgement", "VPC A 안의 구간"),
+              ("ok", "Allowed: HTTP 200, ACCEPT", "허용: HTTP 200, ACCEPT"),
+              ("deny", "Blocked: timeout, REJECT", "차단: timeout, REJECT")]
+
+
+def fig3_wide():
+    s = ""
+    heads = [(80, ("Pod in VPC A", "VPC A의 Pod")), (224, ("Source IP", "출발지 IP")),
+             (369, ("Firewall endpoint", "방화벽 endpoint")), (471, ("TGW", "TGW")),
+             (580, ("sg-db in VPC B", "VPC B의 sg-db")), (746, ("Result", "결과"))]
+    for x, h in heads:
+        s += t(x, 20, *h, 13, 700, "muted", "middle")
+    s += group("vpc", 2, 34, 446, 320, ("VPC A", "VPC A"), ("10.50.0.0/16", "10.50.0.0/16"), ssize=12)
+    s += group("vpc", 494, 34, 172, 320, ("VPC B", "VPC B"), ("10.60.0.0/16", "10.60.0.0/16"), ssize=12)
+    for i, r in enumerate(ROWS3):
+        y = 116 + i * 130
+        cy = y + 46
+        k = "ok" if r["ok"] else "deny"
+        # row header: test badge and alias, above the row's cards
+        w = 12 + len(r["tag"]) * 12.5 * 0.62
+        s += tag(24 + w / 2, y - 15, r["tag"], k, 20, 12.5) + t(round(34 + w), y - 10.5, *ALIAS[r["n"]], 12.5, 700, k)
+        s += t(816, y - 10.5, *r["date"], 12, 400, "muted", "end")
+        # Pod: the same Pod settings in both rows
+        s += rect(14, y, 132, 92, "card", 8) + icon(POD, 22, y + 8, 30)
+        s += t(58, y + 28, "with-sg Pod", None, 14, 700)
+        s += t(22, y + 60, "strict mode (default)", "strict 모드(기본값)", 12, 700, "acc") + t(22, y + 78, "EXTERNALSNAT=true", None, 12, 400, "muted")
+        # source as it leaves the node
+        s += path(f"M146,{cy} L164,{cy}", "plain")
+        s += rect(166, y, 116, 92, "card", 8) + icon(ENI, 248, y + 8, 26)
+        s += t(178, y + 28, "Pod IP", None, 14, 700) + t(178, y + 58, r["ip"], None, 12, 600, "ink")
+        s += t(178, y + 76, "no SNAT", "SNAT 없음", 12, 400, "muted")
+        # firewall endpoint inside VPC A (NFW test only)
+        if r["fw"]:
+            s += path(f"M282,{cy} L300,{cy}", "plain")
+            s += rect(302, y, 134, 92, "card", 8) + icon(NFW, 310, y + 10, 28)
+            s += t(346, y + 22, "Firewall", "방화벽", 13, 700) + t(346, y + 38, "endpoint", None, 13, 700)
+            s += t(314, y + 60, "inside VPC A", "VPC A 안", 12, 600, "ink") + t(314, y + 78, "no rules: pass", "규칙 없음: 통과", 12, 400, "muted")
+        else:
+            s += path(f"M282,{cy} L436,{cy}", "plain", "none")
+            s += t(369, cy - 10, "no firewall", "방화벽 없음", 12, 400, "muted", "middle")
+        # across the TGW to sg-db
+        s += path(f"M436,{cy} L502,{cy}", k) + icon(TGW, 457, cy - 14, 28)
+        s += rect(504, y, 152, 92, "card2", 8)
+        s += t(516, y + 28, *r["judge"], 13, 700) + t(516, y + 54, "rule: 8080 ← sg-pod", "규칙: 8080 ← sg-pod", 12, 400, "muted")
+        s += t(516, y + 76, *r["match"], 12, 700, k)
+        # result
+        s += path(f"M656,{cy} L674,{cy}", "ok") if r["ok"] else path(f"M656,{cy} L668,{cy}", "deny", "stop")
+        s += rect(676, y, 140, 92, "okbox" if r["ok"] else "denybox", 8) + mark(698, y + 24, r["ok"], 11)
+        s += t(716, y + 29, *r["res"], 14, 700, k)
+        s += t(688, y + 58, *r["r1"], 12, 600, "ink") + t(688, y + 76, *r["r2"], 12, 400, "muted")
+    s += kit.line(2, 370, 818, 370)
+    for i, r in enumerate(FIG3_LINES):
+        s += legend_line(2 + i * 272, 394, *r)
+    items = [(VPC, "VPC", "VPC", 2), (POD, "Pod", "Pod", 112), (ENI, "ENI", "ENI", 222),
+             (NFW, "Network Firewall endpoint", "Network Firewall endpoint", 332), (TGW, "Transit Gateway", "Transit Gateway", 562)]
+    for ic, en, ko, x in items:
+        s += legend_icon(x, 422, ic, en, ko, size=18)
+    s += t(2, 446, *CREDIT, 12, 400, "muted")
+    return svg(820, 456, s, *FIG3_LABEL, cls="bdk-wide")
+
+
+def fig3_narrow():
+    s = ""
+    for i, r in enumerate(ROWS3):
+        y = 8 + i * 194
+        k = "ok" if r["ok"] else "deny"
+        s += rect(8, y, 344, 182, "okbox" if r["ok"] else "denybox", 10)
+        w = 12 + len(r["tag"]) * 13 * 0.62
+        s += tag(20 + w / 2, y + 22, r["tag"], k, 22, 13) + t(round(28 + w), y + 27, *ALIAS[r["n"]], 14, 700, k)
+        cy = y + 58
+        s += icon(POD, 18, cy - 14, 28) + path(f"M48,{cy} L78,{cy}", "plain")
+        s += rect(80, cy - 12, 84, 24, "card", 12) + t(122, cy + 4.5, "Pod IP", None, 12, 700, "ink", "middle")
+        if r["fw"]:
+            s += path(f"M164,{cy} L194,{cy}", "plain") + icon(NFW, 197, cy - 13, 26)
+        else:
+            s += path(f"M164,{cy} L226,{cy}", "plain", "none") + t(198, cy - 9, "no firewall", "방화벽 없음", 12, 400, "muted", "middle")
+        s += path(f"M226,{cy} L302,{cy}", "ok") if r["ok"] else path(f"M226,{cy} L298,{cy}", "deny", "stop")
+        s += icon(TGW, 250, cy - 13, 26) + mark(326, cy, r["ok"], 12)
+        s += lines(20, y + 96, [("Pod: with-sg Pod · strict mode (default)", "Pod: with-sg Pod · strict 모드(기본값)", 12, 400, "muted"),
+                                (*r["n_path"], 12, 400, "ink"), (*r["n_rule"], 12, 400, "ink"),
+                                (*r["date"], 12, 400, "muted")], 18)
+        s += t(20, y + 170, *r["n_res"], 13, 700, k)
+    y = 410
+    for j, r in enumerate(FIG3_LINES):
+        s += legend_line(20, y + j * 22, *r)
+    s += legend_icon(20, 488, POD, "Pod", "Pod", size=18) + legend_icon(100, 488, TGW, "Transit Gateway", "Transit Gateway", size=18)
+    s += legend_icon(20, 512, NFW, "Network Firewall endpoint", "Network Firewall endpoint", size=18)
+    s += credit_narrow(540)
+    return svg(360, 564, s, *FIG3_LABEL, cls="bdk-narrow")
 
 
 # ============================================================================ pages and report
@@ -492,6 +612,7 @@ def main():
         kit.set_lang(lang)
         written[f"fig1.{lang}.html"] = resp(fig1_wide(), fig1_narrow())
         written[f"fig2.{lang}.html"] = resp(fig2_wide(), fig2_narrow())
+        written[f"fig3.{lang}.html"] = resp(fig3_wide(), fig3_narrow())
     kit.set_lang(None)
     css, sprite = kit.css(), kit.sprite()
     written["kit.html"] = f"<style>\n{css}\n</style>\n{sprite}"
@@ -509,7 +630,7 @@ def main():
     rep = REPORT.read_text(encoding="utf-8")
     rep = inject(rep, "css", f"<style>\n{css}\n</style>")
     rep = inject(rep, "sprite", sprite)
-    for n in ("fig1.en", "fig1.ko", "fig2.en", "fig2.ko"):
+    for n in ("fig1.en", "fig1.ko", "fig2.en", "fig2.ko", "fig3.en", "fig3.ko"):
         rep = inject(rep, n, written[f"{n}.html"])
     REPORT.write_text(rep, encoding="utf-8")
 

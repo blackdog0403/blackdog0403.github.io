@@ -7,3 +7,4 @@ output "tgw_id" { value = aws_ec2_transit_gateway.this.id }
 output "attachment_a_id" { value = aws_ec2_transit_gateway_vpc_attachment.a.id }
 output "attachment_b_id" { value = aws_ec2_transit_gateway_vpc_attachment.b.id }
 output "flow_log_group" { value = aws_cloudwatch_log_group.flow.name }
+output "nfw_log_group" { value = var.nfw_enabled ? aws_cloudwatch_log_group.nfw[0].name : "" }

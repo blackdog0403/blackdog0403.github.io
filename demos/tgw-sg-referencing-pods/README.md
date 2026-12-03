@@ -14,6 +14,7 @@ Gateway with security group referencing turned on.
 | 2 | `run-tests.sh` | Pod without a `SecurityGroupPolicy` is blocked (expect timeout) |
 | 3 | `run-tests.sh` | Test 1 is blocked after turning off referencing on attachment A, then recovers |
 | 4 | `run-test4.sh` | Standard mode with `EXTERNALSNAT=false`: traffic uses the node IP, so only a node security group rule allows it |
+| NFW | `run-test-nfw.sh` | Strict mode with a Network Firewall endpoint inside VPC A on the path: the same `sg-pod` rule no longer allows the Pod (expect timeout) |
 
 Results and the target's VPC Flow Logs are written to `results/`.
 
@@ -28,6 +29,7 @@ their own labels; this table maps them:
 | Test 3 restore | Referencing turned back on | `run-tests.sh`: `== restore`, then `test 1 after re-enable: OK (HTTP 200)` |
 | Test 4a | Standard mode, sg-pod rule only | `run-test4.sh`: `== <time> 4a: sg-db allows sg-pod only`, then `4a with-sg: FAIL (timeout)` |
 | Test 4b | Standard mode, node SG rule added | `run-test4.sh`: `== <time> 4b: sg-db also allows node SG`, then `4b with-sg: OK (HTTP 200)` and `4b no-sg: OK (HTTP 200)` |
+| NFW test | NFW endpoint path inside the VPC | `run-test-nfw.sh`: `== <time> NFW test: sg-db allows sg-pod only, path via NFW endpoint`, then `NFW test: FAIL (timeout)` |
 
 The results shown are the ones from the post; each probe line prints
 `OK (HTTP 200)`, `FAIL (timeout)`, `FAIL (exec error)` or `FAIL (HTTP <code>)`.
@@ -42,6 +44,11 @@ The results shown are the ones from the post; each probe line prints
 - **Transit Gateway** with security group referencing on, and one attachment per VPC.
 - Security groups `sg-pod` (Pod security group) and `sg-db` (target, inbound
   8080 from `sg-pod` only), plus IAM roles for the cluster, node, and Flow Logs.
+- Only with `nfw_enabled = true`: an **AWS Network Firewall** in a new firewall
+  subnet in VPC A (`10.50.101.0/28`) with a policy that has no rules and passes
+  all traffic, routes that send traffic between the node/Pod subnets and VPC B
+  through its endpoint in both directions, and a firewall flow log to
+  CloudWatch Logs (1-day retention).
 
 All resources are tagged `Project = tgw-sgref-test`.
 
@@ -53,7 +60,8 @@ session on the node (`tunnel.sh`).
 ## Cost
 
 These resources are billable (EKS control plane, NAT gateway, Transit Gateway
-attachments, two EC2 instances, CloudWatch Logs). Cost depends on the Region and
+attachments, two EC2 instances, CloudWatch Logs). With `nfw_enabled = true`,
+the Network Firewall endpoint is billed per hour as well. Cost depends on the Region and
 how long you keep them; check current AWS pricing before you start, and destroy
 everything when you are done.
 
@@ -88,11 +96,19 @@ terraform apply
 # 4. Switch the VPC CNI to standard mode with EXTERNALSNAT=false, then run test 4
 terraform apply -var fallback_mode=true
 ./run-test4.sh
+
+# 5. Back to strict mode, add the Network Firewall on the path, then run the NFW test
+terraform apply -var nfw_enabled=true
+./run-test-nfw.sh
 ```
+
+`fallback_mode` and `nfw_enabled` are meant to be used one at a time: the NFW
+test runs in strict mode, so do not set both in the same apply.
 
 `tunnel.sh` writes a kubeconfig context named `sgref-tunnel` that points to
 `https://127.0.0.1:8445` (set `PORT` to change it). `run-test4.sh` adds a
 temporary `sg-db` rule for the node security group and removes it on exit.
+`run-test-nfw.sh` also prints the firewall's own flow log entries for the target.
 `terraform init` installs the AWS provider version pinned in `.terraform.lock.hcl`.
 
 ## Troubleshooting
