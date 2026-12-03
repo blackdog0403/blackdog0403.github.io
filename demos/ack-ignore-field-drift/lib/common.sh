@@ -23,7 +23,7 @@ IFD=services.k8s.aws/ignore-field-drift
 RO=services.k8s.aws/read-only
 
 awsx() { aws ${AWS_PROFILE:+--profile "$AWS_PROFILE"} --region "$REGION" "$@"; }
-TF_OUT=$(terraform output -json)
+TF_OUT=$(terraform output -json 2>/dev/null) || TF_OUT='{}'
 jq -e '.name_prefix' <<<"$TF_OUT" > /dev/null || { echo "no Terraform outputs: run terraform apply first" >&2; exit 1; }
 out() { jq -r --arg k "$1" '.[$k].value | if type == "array" then join(",") elif type == "object" then tojson else . end' <<<"$TF_OUT"; }
 PREFIX=$(out name_prefix)
