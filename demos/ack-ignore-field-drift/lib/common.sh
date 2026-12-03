@@ -101,6 +101,7 @@ install_ack() { # cluster elbv2|sqs IgnoreFieldDrift(true|false)
   case $2 in
     elbv2) chart=$ACK_ELBV2_CHART version=$ACK_ELBV2_VERSION ;;
     sqs) chart=$ACK_SQS_CHART version=$ACK_SQS_VERSION ;;
+    *) echo "install_ack: unknown controller '$2'" >&2; return 1 ;;
   esac
   h "$1" upgrade --install "ack-$2-controller" "$chart" --version "$version" \
     -n ack-system --create-namespace \
