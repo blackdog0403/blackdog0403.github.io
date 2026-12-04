@@ -53,7 +53,8 @@ k() { local c=$1; shift; kubectl --context "$(ctx "$c")" "$@"; }
 h() { local c=$1; shift; helm --kube-context "$(ctx "$c")" "$@"; }
 # now: the current UTC time in ISO 8601.
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
-# expected_runtime <seconds>: prints the expected runtime, without CT_WAIT.
+# expected_runtime <seconds>: prints the expected runtime. <seconds> excludes
+# CT_WAIT; the message adds it.
 expected_runtime() {
   echo "expected runtime: about $(( ($1 + 59) / 60 )) min, plus CT_WAIT=${CT_WAIT:-900}s for CloudTrail"
 }

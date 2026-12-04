@@ -22,8 +22,8 @@
 # Evidence: results/test-e5-<UTC time>/ (masked)
 # Knobs: E5_STEP_WAIT=30, E5_HEALTHY_WAIT=180, E5_SETTLE=60, SERIES_INTERVAL=5, CT_WAIT=900
 . "$(dirname "$0")/lib/common.sh"
-STEP_WAIT=${E5_STEP_WAIT:-30}       # pause after each blue scale-down
-HEALTHY_WAIT=${E5_HEALTHY_WAIT:-180} # bound on waiting for green's new targets to turn healthy
+STEP_WAIT=${E5_STEP_WAIT:-30}       # pause after creating green's TGB and after each blue scale-down
+HEALTHY_WAIT=${E5_HEALTHY_WAIT:-180} # bound on waiting for blue's targets at setup and green's new targets to turn healthy
 SETTLE=${E5_SETTLE:-60}             # watch after deleting blue's TGB
 evidence_init e5
 expected_runtime $(( 2 * (420 + 3 * STEP_WAIT + 2 * 60 + SETTLE) + 180 ))
