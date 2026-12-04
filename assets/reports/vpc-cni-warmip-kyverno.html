@@ -194,7 +194,7 @@ html[data-lang="ko"] .bdk .l-en,html:not([data-lang="ko"]) .bdk .l-ko{display:no
 <header class="masthead">
 <div class="meta-top"><span><span class="l-ko">게시 2026-12-03</span><span class="l-en">Published 2026-12-03</span></span><span>Kubernetes</span><span><span class="l-ko">읽는 시간 18분</span><span class="l-en">18 min read</span></span></div>
 <h1><span class="l-ko">Kyverno로 노드 크기별 node IP cache(VPC CNI warm IP) 설정하기</span><span class="l-en">Per-instance-size node IP cache (VPC CNI warm IP) with Kyverno</span></h1>
-<p class="thesis"><span class="l-ko">Amazon VPC CNI는 노드마다 미리 잡아 두는 IP의 양을 aws-node DaemonSet 하나의 환경 변수(WARM_IP_TARGET / MINIMUM_IP_TARGET)로 정해서, 클러스터의 모든 노드가 같은 값을 씁니다. Karpenter가 여러 인스턴스 크기를 섞어 띄우는 EKS 클러스터에서, 공개 이슈 #3630에 소개된 Kyverno 우회 방법을 직접 테스트해 봤는데요, Kyverno가 aws-node Pod를 노드에 배치하는 순간 그 노드 크기에 맞는 값을 넣어 줬고, 작은 노드만 1/3으로 낮추자 작은 노드 8대의 서브넷 IP가 64개에서 40개로 줄었습니다. 대신 일반 Pod를 한꺼번에 띄울 때는 시작이 늦어졌고, Kyverno가 응답하지 않을 때 failurePolicy가 Ignore이거나, 정책에 기본값이 없거나, 업그레이드 때 aws-node 매니페스트를 통째로 덮어쓰면 값이 빠졌습니다.</span><span class="l-en">Amazon VPC CNI sets how many IPs each node reserves with environment variables (WARM_IP_TARGET / MINIMUM_IP_TARGET) on the single aws-node DaemonSet, so every node in the cluster gets the same values. I tested the Kyverno workaround from public issue #3630 on an EKS cluster where Karpenter mixes instance sizes. Kyverno set the values for each node's size when the aws-node Pod was bound to the node, and with only the small nodes lowered to 1/3, eight small nodes used 40 subnet IPs instead of 64. The cost was slower bursts of regular Pods. The values were lost when Kyverno was unreachable with failurePolicy Ignore, when the policy had no default, and when an upgrade replaced the whole aws-node manifest.</span></p>
+<p class="thesis"><span class="l-ko">Amazon VPC CNI는 노드마다 미리 잡아 두는 IP의 양을 aws-node DaemonSet 하나의 환경 변수(WARM_IP_TARGET / MINIMUM_IP_TARGET)로 정해서, 클러스터의 모든 노드가 같은 값을 씁니다. Karpenter가 여러 인스턴스 크기를 섞어 띄우는 EKS 클러스터에서, 공개 이슈 <a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630" target="_blank" rel="noopener">#3630</a>에 소개된 <a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630#issuecomment-4461368990" target="_blank" rel="noopener">Kyverno 우회 방법</a>을 직접 테스트해 봤는데요, Kyverno가 aws-node Pod를 노드에 배치하는 순간 그 노드 크기에 맞는 값을 넣어 줬고, 작은 노드만 1/3으로 낮추자 작은 노드 8대의 서브넷 IP가 64개에서 40개로 줄었습니다. 대신 일반 Pod를 한꺼번에 띄울 때는 시작이 늦어졌고, Kyverno가 응답하지 않을 때 failurePolicy가 Ignore이거나, 정책에 기본값이 없거나, 업그레이드 때 aws-node 매니페스트를 통째로 덮어쓰면 값이 빠졌습니다.</span><span class="l-en">Amazon VPC CNI sets how many IPs each node reserves with environment variables (WARM_IP_TARGET / MINIMUM_IP_TARGET) on the single aws-node DaemonSet, so every node in the cluster gets the same values. I tested the <a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630#issuecomment-4461368990" target="_blank" rel="noopener">Kyverno workaround</a> from public issue <a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630" target="_blank" rel="noopener">#3630</a> on an EKS cluster where Karpenter mixes instance sizes. Kyverno set the values for each node's size when the aws-node Pod was bound to the node, and with only the small nodes lowered to 1/3, eight small nodes used 40 subnet IPs instead of 64. The cost was slower bursts of regular Pods. The values were lost when Kyverno was unreachable with failurePolicy Ignore, when the policy had no default, and when an upgrade replaced the whole aws-node manifest.</span></p>
 <div class="tags"><span>#Amazon VPC CNI</span><span>#Kyverno</span><span>#Karpenter</span><span>#Amazon EKS</span><span>#Security groups for Pods</span></div>
 <ul class="facts">
 <li><span class="l-ko"><b>IP 절감</b>: 노드당 일반 Pod 3개일 때 작은 노드(m6i.large)의 값을 4/6에서 1/3으로 낮추자 노드가 잡는 IP가 7개에서 4개로, 작은 노드 8대의 서브넷 IP 합계가 64개에서 40개로 줄었습니다(테스트 2 · 작은 노드 IP 절감).</span><span class="l-en"><b>IP saving</b>: with 3 regular Pods per node, lowering the small nodes (m6i.large) from 4/6 to 1/3 cut each node's IPs from 7 to 4 and the subnet IPs of eight small nodes from 64 to 40 (Test 2 · IP saving on small nodes).</span></li>
@@ -250,14 +250,14 @@ html[data-lang="ko"] .bdk .l-en,html:not([data-lang="ko"]) .bdk .l-ko{display:no
 <section class="sec" id="en-intro"><header class="sec-head"><h2>Why I tested this</h2></header><div class="prose">
 <p>On EKS, the VPC CNI reserves IPs on each node ahead of time for the Pods it will run. How many it reserves is set by environment variables such as <code>WARM_IP_TARGET</code> / <code>MINIMUM_IP_TARGET</code> on the aws-node DaemonSet. There is only one DaemonSet, so every node in the cluster uses the same values.</p>
 <p>With Cluster Autoscaler this was rarely a problem. The instance types in a node group need the same number of CPU cores and amount of RAM (<a href="https://github.com/kubernetes/autoscaler/blob/master/cluster-autoscaler/cloudprovider/aws/README.md#using-mixed-instances-policies-and-spot-instances" target="_blank" rel="noopener">Cluster Autoscaler AWS docs</a>), so each node group usually held instances of about the same size, and one set of values fit most nodes. With Karpenter, one NodePool can allow many instance sizes and nodes launch with whatever size is available. When large instances can't be found, many small ones fill the same capacity. Each extra node reserves its own spare IPs, so the spare IPs grow with the node count.</p>
-<p>When subnet IPs are tight, you want lower values on the small nodes only, but the VPC CNI has no such option yet. The feature request is public issue <a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630" target="_blank" rel="noopener">#3630</a>, and a comment on it describes a workaround that uses Kyverno to put the values into aws-node Pods. It doesn't say whether this holds up when Karpenter mixes sizes, or where it breaks in operation, so I tested it. I checked four questions:</p>
+<p>When subnet IPs are tight, you want lower values on the small nodes only, but the VPC CNI has no such option yet. The feature request is public issue <a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630" target="_blank" rel="noopener">#3630</a>, and <a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630#issuecomment-4461368990" target="_blank" rel="noopener">a comment on it</a> (May 15, 2026) describes a workaround that uses Kyverno to put the values into aws-node Pods. It doesn't say whether this holds up when Karpenter mixes sizes, or where it breaks in operation, so I tested it. I checked four questions:</p>
 <ul>
 <li>Does every node Karpenter launches get the values for its size? (Test 1)</li>
 <li>How many IPs does lowering only the small nodes save? (Test 2)</li>
 <li>How much slower do Pods start in exchange? (Test 3)</li>
 <li>What happens to the values on a Kyverno failure, a wrong value, or a VPC CNI upgrade? (Tests 4–6)</li>
 </ul>
-<p>This should help if you are moving from Cluster Autoscaler to Karpenter and want to allow more instance sizes, or if you are deciding whether to run the #3630 workaround in production. The <a href="#en-code">test code</a> is linked at the end.</p>
+<p>This should help if you are moving from Cluster Autoscaler to Karpenter and want to allow more instance sizes, or if you are deciding whether to run the <a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630#issuecomment-4461368990" target="_blank" rel="noopener">#3630 workaround</a> in production. The <a href="#en-code">test code</a> is linked at the end.</p>
 </div></section>
 
 <section class="sec" id="en-s1"><header class="sec-head"><h2>Per-size values and two ways to set them</h2></header><div class="prose">
@@ -277,7 +277,7 @@ html[data-lang="ko"] .bdk .l-en,html:not([data-lang="ko"]) .bdk .l-ko{display:no
 <!-- /bdk:fig1.en -->
 </figure>
 <p class="cap"><b>Figure 1.</b> How Kyverno puts per-size values into aws-node (method 2). 1 Karpenter launches the node and labels it. 2 The aws-node binding goes to Kyverno. 3 The MutatingPolicy adds the values as annotations. 4 The gate denies the binding while the node has no size label or the values don't match its size, and the scheduler retries. 5 The API server copies them to the Pod. 6 aws-node reads them through the downward API.</p>
-<p>The #3630 comment puts the values on node labels and has Kyverno copy them to the aws-node Pod, with the env set through the EKS add-on's <code>extraEnv</code>. Karpenter puts custom labels on nodes per NodePool, so per-size labels would need one NodePool per size. I kept the values in a table inside the policy, keyed by the instance-size label, and applied them at binding time. Method 2 adds two policies: a mutation that adds the values, and a gate that denies the binding while the node has no size label or while the added values don't match the node's size. Both match only <code>aws-node-*</code> bindings in <code>kube-system</code>, so other Pods are not affected by the policies.</p>
+<p><a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630#issuecomment-4461368990" target="_blank" rel="noopener">The #3630 comment</a> puts the values on node labels and has Kyverno copy them to the aws-node Pod, with the env set through the EKS add-on's <code>extraEnv</code>. Karpenter puts custom labels on nodes per NodePool, so per-size labels would need one NodePool per size. I kept the values in a table inside the policy, keyed by the instance-size label, and applied them at binding time. Method 2 adds two policies: a mutation that adds the values, and a gate that denies the binding while the node has no size label or while the added values don't match the node's size. Both match only <code>aws-node-*</code> bindings in <code>kube-system</code>, so other Pods are not affected by the policies.</p>
 </div></section>
 
 <section class="sec" id="en-s2"><header class="sec-head"><p class="eyebrow">01</p><h2>Results of the six tests</h2></header><div class="prose">
@@ -523,7 +523,7 @@ rules:
 <ul>
 <li><b>How much it saves.</b> Work out <code>max(MIN, Pods + WARM)</code> with your current values and the number of regular (non-SGPP) Pods on each small node. If the small nodes already run many Pods, the warm values change little.</li>
 <li><b>How bursty the small nodes are.</b> 1/3 fits nodes where many regular Pods rarely start together. Otherwise 2/3 or 3/3 trades fewer savings for a faster start (Test 3 · Pod start latency).</li>
-<li><b>Never 0.</b> Keep WARM at 1 or more until PR #3979 is merged and released (Test 5 · Value mistakes).</li>
+<li><b>Never 0.</b> Keep WARM at 1 or more until <a href="https://github.com/aws/amazon-vpc-cni-k8s/pull/3979" target="_blank" rel="noopener">PR #3979</a> is merged and released (Test 5 · Value mistakes).</li>
 <li><b>A default for every size.</b> Every size Karpenter can launch needs an entry in the table or must fall to the default.</li>
 <li><b>The failure behavior.</b> With Fail, new nodes wait for Kyverno, so run it with high availability. With Ignore, and for a Kyverno scale-down in any case, watch for aws-node Pods without the annotations (Test 4 · Kyverno failure).</li>
 <li><b>How you upgrade aws-node.</b> If your pipeline renders and replaces the whole manifest, put the downward API env into that manifest first (Test 6 · Value change and upgrade).</li>
@@ -535,7 +535,7 @@ rules:
 <p>The test used one cluster, one Region, and at most 14 nodes at a time. I did not check:</p>
 <ul>
 <li>Very large instances such as 24xlarge. I only kept the size ratio with m6i.4xlarge and m6i.large.</li>
-<li>The VPC CNI as an EKS add-on (the <code>extraEnv</code> route the #3630 comment uses), or installed and upgraded with its Helm chart. Whether an add-on update keeps the downward API env is unknown.</li>
+<li>The VPC CNI as an EKS add-on (the <code>extraEnv</code> route <a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630#issuecomment-4461368990" target="_blank" rel="noopener">the #3630 comment</a> uses), or installed and upgraded with its Helm chart. Whether an add-on update keeps the downward API env is unknown.</li>
 <li>Prefix delegation (<code>ENABLE_PREFIX_DELEGATION</code>), custom networking (<code>ENIConfig</code>), and IPv6 clusters</li>
 <li>Other admission engines, such as OPA Gatekeeper or your own webhook. The binding and annotation flow is Kubernetes, but the failure behavior in Test 4 is Kyverno's.</li>
 <li>Karpenter consolidation or drift replacing nodes while the policies change</li>
@@ -549,6 +549,7 @@ rules:
 <section class="sec" id="en-refs"><header class="sec-head"><h2>References</h2></header><div class="prose">
 <ol class="refs">
 <li><a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630" target="_blank" rel="noopener">aws/amazon-vpc-cni-k8s #3630: per-node WARM_IP_TARGET</a></li>
+<li><a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630#issuecomment-4461368990" target="_blank" rel="noopener">aws/amazon-vpc-cni-k8s #3630 comment: the Kyverno workaround (May 15, 2026)</a></li>
 <li><a href="https://github.com/aws/amazon-vpc-cni-k8s#warm_ip_target" target="_blank" rel="noopener">Amazon VPC CNI: WARM_IP_TARGET and MINIMUM_IP_TARGET</a></li>
 <li><a href="https://github.com/aws/amazon-vpc-cni-k8s/blob/v1.23.3/pkg/ipamd/ipamd.go" target="_blank" rel="noopener">Amazon VPC CNI v1.23.3 ipamd source</a></li>
 <li><a href="https://github.com/aws/amazon-vpc-cni-k8s/pull/3979" target="_blank" rel="noopener">aws/amazon-vpc-cni-k8s PR #3979: handling of 0</a></li>
@@ -570,14 +571,14 @@ rules:
 <section class="sec" id="ko-intro"><header class="sec-head"><h2>이 글을 쓰게 된 이유</h2></header><div class="prose">
 <p>EKS에서 VPC CNI는 노드마다 Pod에 줄 IP를 미리 잡아 둡니다. 얼마나 잡을지는 aws-node DaemonSet의 <code>WARM_IP_TARGET</code> / <code>MINIMUM_IP_TARGET</code> 같은 환경 변수로 정하는데요, DaemonSet이 하나라서 클러스터의 모든 노드가 같은 값을 씁니다.</p>
 <p>Cluster Autoscaler를 쓸 때는 이게 큰 문제가 아니었습니다. 노드 그룹 안의 인스턴스 타입은 CPU 코어 수와 메모리 양이 같아야 해서(<a href="https://github.com/kubernetes/autoscaler/blob/master/cluster-autoscaler/cloudprovider/aws/README.md#using-mixed-instances-policies-and-spot-instances" target="_blank" rel="noopener">Cluster Autoscaler AWS 문서</a>) 노드 그룹마다 비슷한 크기를 묶어 썼고, 값 하나로도 대부분의 노드에 맞았거든요. Karpenter로 넘어오면서 NodePool 하나에 여러 크기를 열어 두고 그때 구할 수 있는 인스턴스로 노드를 띄우게 됐는데요, 큰 인스턴스를 못 구하면 작은 인스턴스 여러 대로 같은 용량을 채우는 식입니다. 그러면 노드 수가 늘어난 만큼 노드마다 잡아 두는 예비 IP도 같이 늘어납니다.</p>
-<p>서브넷 IP가 빠듯하면 작은 노드만 값을 낮추고 싶어지는데, VPC CNI에는 아직 그런 기능이 없습니다. 이 기능 요청이 공개 이슈 <a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630" target="_blank" rel="noopener">#3630</a>이고, 코멘트에 Kyverno로 aws-node Pod에 값을 넣는 우회 방법이 소개돼 있습니다. Karpenter가 여러 크기를 섞어 띄우는 클러스터에서도 이 방법이 동작하는지, 운영할 때 어디서 막히는지는 나와 있지 않아서 직접 테스트해 봤습니다. 확인한 질문은 네 가지입니다.</p>
+<p>서브넷 IP가 빠듯하면 작은 노드만 값을 낮추고 싶어지는데, VPC CNI에는 아직 그런 기능이 없습니다. 이 기능 요청이 공개 이슈 <a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630" target="_blank" rel="noopener">#3630</a>이고, <a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630#issuecomment-4461368990" target="_blank" rel="noopener">코멘트</a>(2026년 5월 15일)에 Kyverno로 aws-node Pod에 값을 넣는 우회 방법이 소개돼 있습니다. Karpenter가 여러 크기를 섞어 띄우는 클러스터에서도 이 방법이 동작하는지, 운영할 때 어디서 막히는지는 나와 있지 않아서 직접 테스트해 봤습니다. 확인한 질문은 네 가지입니다.</p>
 <ul>
 <li>Karpenter가 새로 띄우는 노드마다 크기에 맞는 값이 들어가는가 (테스트 1)</li>
 <li>작은 노드만 값을 낮추면 IP가 얼마나 줄어드는가 (테스트 2)</li>
 <li>그 대가로 Pod 시작이 얼마나 느려지는가 (테스트 3)</li>
 <li>Kyverno 장애, 잘못된 값, VPC CNI 업그레이드 때 값이 어떻게 되는가 (테스트 4~6)</li>
 </ul>
-<p>Cluster Autoscaler에서 Karpenter로 옮기면서 인스턴스 크기를 넓혀 보려는 분들, #3630의 우회 방법을 운영에 넣어 볼지 고민 중인 분들께 도움이 될 것 같습니다. <a href="#ko-code">테스트 코드</a>도 함께 올려 두었습니다.</p>
+<p>Cluster Autoscaler에서 Karpenter로 옮기면서 인스턴스 크기를 넓혀 보려는 분들, <a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630#issuecomment-4461368990" target="_blank" rel="noopener">#3630의 우회 방법</a>을 운영에 넣어 볼지 고민 중인 분들께 도움이 될 것 같습니다. <a href="#ko-code">테스트 코드</a>도 함께 올려 두었습니다.</p>
 </div></section>
 
 <section class="sec" id="ko-s1"><header class="sec-head"><h2>노드 크기별 값과 두 가지 방법</h2></header><div class="prose">
@@ -597,7 +598,7 @@ rules:
 <!-- /bdk:fig1.ko -->
 </figure>
 <p class="cap"><b>그림 1.</b> Kyverno로 aws-node에 크기별 값을 넣는 흐름(방법 2). 1 Karpenter가 노드를 띄우고 label을 붙임. 2 aws-node binding이 Kyverno로 감. 3 MutatingPolicy가 값을 annotation으로 붙임. 4 노드에 크기 label이 없거나 값이 크기와 맞지 않으면 gate가 거부하고 scheduler가 재시도. 5 API 서버가 Pod로 복사. 6 aws-node가 downward API로 읽음.</p>
-<p>#3630 코멘트는 값을 노드 label에 적어 두고 Kyverno가 그 label을 aws-node Pod로 복사하는 방식이고, env는 EKS add-on의 <code>extraEnv</code>로 넣습니다. 그런데 Karpenter는 직접 정한 label을 NodePool 단위로 붙여서, 크기별 label을 쓰려면 크기마다 NodePool을 나눠야 합니다. 그래서 저는 값을 정책 안의 표로 두고 instance-size label로 골라 binding 때 넣도록 바꿨습니다. 방법 2에는 정책이 두 개 들어갑니다. 값을 붙이는 mutation과, 노드에 크기 label이 없거나 붙은 값이 노드 크기와 맞지 않으면 배치를 막는 gate입니다. 둘 다 <code>kube-system</code>의 <code>aws-node-*</code> binding에만 걸려서 다른 Pod는 이 정책의 영향을 받지 않습니다.</p>
+<p><a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630#issuecomment-4461368990" target="_blank" rel="noopener">#3630 코멘트</a>는 값을 노드 label에 적어 두고 Kyverno가 그 label을 aws-node Pod로 복사하는 방식이고, env는 EKS add-on의 <code>extraEnv</code>로 넣습니다. 그런데 Karpenter는 직접 정한 label을 NodePool 단위로 붙여서, 크기별 label을 쓰려면 크기마다 NodePool을 나눠야 합니다. 그래서 저는 값을 정책 안의 표로 두고 instance-size label로 골라 binding 때 넣도록 바꿨습니다. 방법 2에는 정책이 두 개 들어갑니다. 값을 붙이는 mutation과, 노드에 크기 label이 없거나 붙은 값이 노드 크기와 맞지 않으면 배치를 막는 gate입니다. 둘 다 <code>kube-system</code>의 <code>aws-node-*</code> binding에만 걸려서 다른 Pod는 이 정책의 영향을 받지 않습니다.</p>
 </div></section>
 
 <section class="sec" id="ko-s2"><header class="sec-head"><p class="eyebrow">01</p><h2>여섯 가지 테스트 결과</h2></header><div class="prose">
@@ -843,7 +844,7 @@ rules:
 <ul>
 <li><b>얼마나 줄어드는지.</b> 지금 쓰는 값과 작은 노드에 뜨는 일반 Pod(SGPP가 아닌 Pod) 수로 <code>max(MIN, Pod 수 + WARM)</code>을 먼저 계산해 보세요. 작은 노드에 Pod가 이미 많이 뜬다면 warm 값을 바꿔도 차이가 크지 않습니다.</li>
 <li><b>작은 노드에 버스트가 얼마나 있는지.</b> 일반 Pod가 한꺼번에 뜨는 일이 드문 노드라면 1/3이 맞고, 아니라면 2/3이나 3/3이 덜 줄이는 대신 빨리 뜨는 절충입니다(테스트 3 · Pod 시작 지연).</li>
-<li><b>0은 쓰지 않기.</b> PR #3979가 반영돼 릴리스될 때까지 WARM은 1 이상으로 둡니다(테스트 5 · 값 설정 실수).</li>
+<li><b>0은 쓰지 않기.</b> <a href="https://github.com/aws/amazon-vpc-cni-k8s/pull/3979" target="_blank" rel="noopener">PR #3979</a>가 반영돼 릴리스될 때까지 WARM은 1 이상으로 둡니다(테스트 5 · 값 설정 실수).</li>
 <li><b>모든 크기에 기본값.</b> Karpenter가 띄울 수 있는 크기는 모두 표에 있거나 기본값으로 받아야 합니다.</li>
 <li><b>장애 시 동작.</b> Fail이면 새 노드가 Kyverno를 기다리니 고가용성으로 운영하고, Ignore라면, 그리고 Kyverno가 내려가는 경우에는 어느 쪽이든 annotation 없는 aws-node Pod를 감시합니다(테스트 4 · Kyverno 장애).</li>
 <li><b>aws-node 업그레이드 방식.</b> 파이프라인이 매니페스트를 통째로 렌더링해서 덮어쓴다면, 그 매니페스트에 downward API env를 먼저 넣어 두세요(테스트 6 · 값 변경과 업그레이드).</li>
@@ -855,7 +856,7 @@ rules:
 <p>클러스터 하나, 리전 하나, 한 번에 최대 14대 노드로 테스트했습니다. 아래는 확인하지 않았습니다.</p>
 <ul>
 <li>24xlarge 같은 아주 큰 인스턴스. m6i.4xlarge와 m6i.large로 크기 비율만 살렸습니다.</li>
-<li>EKS add-on으로 설치한 VPC CNI(#3630 코멘트가 쓰는 <code>extraEnv</code> 방식), 또는 Helm chart로 설치하고 업그레이드하는 경우. add-on 업데이트 때 downward API env가 남는지는 모릅니다.</li>
+<li>EKS add-on으로 설치한 VPC CNI(<a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630#issuecomment-4461368990" target="_blank" rel="noopener">#3630 코멘트</a>가 쓰는 <code>extraEnv</code> 방식), 또는 Helm chart로 설치하고 업그레이드하는 경우. add-on 업데이트 때 downward API env가 남는지는 모릅니다.</li>
 <li>prefix delegation(<code>ENABLE_PREFIX_DELEGATION</code>), custom networking(<code>ENIConfig</code>), IPv6 클러스터</li>
 <li>OPA Gatekeeper나 직접 만든 webhook 같은 다른 admission 엔진. binding과 annotation 흐름은 Kubernetes 동작이지만, 테스트 4의 장애 동작은 Kyverno의 동작입니다.</li>
 <li>정책을 바꾸는 동안 Karpenter consolidation이나 drift로 노드가 교체되는 경우</li>
@@ -869,6 +870,7 @@ rules:
 <section class="sec" id="ko-refs"><header class="sec-head"><h2>참고 자료</h2></header><div class="prose">
 <ol class="refs">
 <li><a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630" target="_blank" rel="noopener">aws/amazon-vpc-cni-k8s #3630: 노드별 WARM_IP_TARGET 요청</a></li>
+<li><a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630#issuecomment-4461368990" target="_blank" rel="noopener">aws/amazon-vpc-cni-k8s #3630 코멘트: Kyverno 우회 방법(2026년 5월 15일)</a></li>
 <li><a href="https://github.com/aws/amazon-vpc-cni-k8s#warm_ip_target" target="_blank" rel="noopener">Amazon VPC CNI: WARM_IP_TARGET, MINIMUM_IP_TARGET</a></li>
 <li><a href="https://github.com/aws/amazon-vpc-cni-k8s/blob/v1.23.3/pkg/ipamd/ipamd.go" target="_blank" rel="noopener">Amazon VPC CNI v1.23.3 ipamd 소스</a></li>
 <li><a href="https://github.com/aws/amazon-vpc-cni-k8s/pull/3979" target="_blank" rel="noopener">aws/amazon-vpc-cni-k8s PR #3979: 값 0 처리</a></li>
