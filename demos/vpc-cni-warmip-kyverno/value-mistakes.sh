@@ -21,7 +21,14 @@ case ${1:-} in
 no-default)
   remove_xlarge() {
     k8s/anchors.sh xlarge 0 >/dev/null || true
+    [[ -z ${X:-} ]] || $K -n warmip-test delete deploy "w-${X%%.*}" --ignore-not-found >/dev/null || true
     $K delete nodeclaim -l karpenter.sh/nodepool=mixed,karpenter.k8s.aws/instance-size=xlarge --wait=false || true
+    # Wait until the xlarge node is gone, so the next test does not pick it up.
+    local left
+    left=$($K get nodeclaim -l karpenter.sh/nodepool=mixed,karpenter.k8s.aws/instance-size=xlarge -o name 2>/dev/null || true)
+    # shellcheck disable=SC2086 # list of NodeClaims
+    [[ -z $left ]] || $K wait --for=delete $left --timeout=300s >/dev/null \
+      || echo "the xlarge node is still there after 5 min" >&2
   }
   trap 'restore_policy; remove_xlarge' EXIT
   echo "== Test 5 · Value mistakes: size not in the table, no default rule"
