@@ -1,12 +1,24 @@
 #!/usr/bin/env bash
-# Test A: read-only with the two adoption policies, on an SQS queue.
-# blue creates the queue (VisibilityTimeout 30). green declares two read-only
-# CRs for it with VisibilityTimeout 45:
-#   adopt + read-only           expect finalizer, adopted=true, spec overwritten to 30
-#   adopt-or-create + read-only expect no finalizer, no adopted, spec stays 45, "read-only - skipping update" log
-# Both: no AWS write by green's role, and deleting the CRs leaves the queue.
+# Read-only with adopt and with adopt-or-create
+# Proves: how ACK read-only behaves with each adoption policy on an existing SQS
+# queue, and that a read-only CR makes no AWS write.
+#
+# Steps and expected results:
+#   1. Blue creates the queue (VisibilityTimeout 30); green declares two read-only
+#      CRs for it with VisibilityTimeout 45
+#   2. The adopt + read-only CR
+#      expect: finalizer, adopted=true, spec overwritten to 30.
+#      Checks A-adopt-finalizer, A-adopt-adopted, A-adopt-spec
+#   3. The adopt-or-create + read-only CR
+#      expect: no finalizer, no adopted, spec stays 45, "read-only - skipping update"
+#      log. Checks A-aoc-finalizer, A-aoc-adopted, A-aoc-spec, A-aoc-log
+#   4. Both CRs, then delete them
+#      expect: AWS still 30, no AWS write by green's role, the queue stays.
+#      Checks A-aws, A-delete, A-cloudtrail
 # SQS reads a queue by status.queueURL, so both CRs carry adoption-fields.
-# Evidence goes to results/test-a-<time>/.
+#
+# Evidence: results/test-a-<UTC time>/ (masked)
+# Knobs: CT_WAIT=900 (also bounds the wait for blue's DeleteQueue in CloudTrail)
 . "$(dirname "$0")/lib/common.sh"
 evidence_init a
 expected_runtime 240
@@ -26,9 +38,12 @@ finish() {
 }
 trap finish EXIT
 
+# queue_vt: the queue's VisibilityTimeout in AWS.
 queue_vt() { awsx sqs get-queue-attributes --queue-url "$QURL" --attribute-names VisibilityTimeout --query Attributes.VisibilityTimeout --output text; }
+# cr <name>: green's Queue CR as JSON.
 cr() { k green -n "$NS" get queue "$1" -o json; }
-cr_is() { cr "$1" | jq -e "$2" > /dev/null; } # name jq-expression
+# cr_is <name> <jq expression>: the expression is true for green's CR.
+cr_is() { cr "$1" | jq -e "$2" > /dev/null; }
 
 mark "setup: blue creates $Q (VisibilityTimeout 30)"
 manifest=$(cat <<EOF
@@ -97,6 +112,7 @@ finish
 # blue's DeleteQueue (in finish) is the run's last SQS call. Once it shows up in
 # Event history, green's earlier calls have been delivered too. CT_WAIT bounds the wait.
 BLUE_ROLE=$(role_name blue-ack-sqs)
+# blue_delete_seen: Event history has a DeleteQueue by blue's role in the run window.
 blue_delete_seen() {
   awsx cloudtrail lookup-events --start-time "$START_ISO" --end-time "$(now)" \
     --lookup-attributes AttributeKey=EventName,AttributeValue=DeleteQueue --output json \
@@ -105,6 +121,7 @@ blue_delete_seen() {
 echo "$(now) waiting up to ${CT_WAIT:-900}s for blue's DeleteQueue in CloudTrail"
 wait_until "${CT_WAIT:-900}" "blue DeleteQueue delivered to CloudTrail" blue_delete_seen || true
 CT_WAIT=0 collect_cloudtrail EventSource sqs.amazonaws.com
+# ct_count <role> <jq condition>: saved SQS events by that role matching the condition.
 ct_count() { jq -s --arg r "$1" "[.[] | select(.role == \$r and $2)] | length" "$RUN/cloudtrail-sqs.amazonaws.com.jsonl"; }
 WRITES=$(ct_count "$GREEN_ROLE" '.readOnly == false')
 READS=$(ct_count "$GREEN_ROLE" '.readOnly == true')
