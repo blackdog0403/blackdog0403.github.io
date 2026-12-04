@@ -19,8 +19,13 @@ RESULTS = os.environ.get("RESULTS") or os.path.join(os.path.dirname(os.path.absp
 K = ["kubectl", "--context", "warmip-tunnel", "-n", "warmip-test"]
 
 
-def run(args, stdin=None):
-    return subprocess.run(args, input=stdin, capture_output=True, text=True).stdout
+def run(args, stdin=None, check=True):
+    """Run a command and return its stdout. Stops with the command and its stderr when it fails,
+    unless check is False (polling calls that are expected to fail until the result is ready)."""
+    p = subprocess.run(args, input=stdin, capture_output=True, text=True)
+    if check and p.returncode != 0:
+        raise SystemExit(f"command failed ({p.returncode}): {' '.join(args)}\n{p.stderr.strip()}")
+    return p.stdout
 
 
 def ts(s):
@@ -46,7 +51,7 @@ run(K + ["scale", f"deploy/{dep}", f"--replicas={count}"])
 items = []
 for _ in range(120):
     time.sleep(2)
-    items = json.loads(run(K + ["get", "pods", "-l", f"app={dep}", "-o", "json"]) or '{"items":[]}')["items"]
+    items = json.loads(run(K + ["get", "pods", "-l", f"app={dep}", "-o", "json"], check=False) or '{"items":[]}')["items"]
     ready = [p for p in items if any(c["type"] == "Ready" and c["status"] == "True"
                                      for c in p["status"].get("conditions", []))]
     if len(items) == count and len(ready) == count:

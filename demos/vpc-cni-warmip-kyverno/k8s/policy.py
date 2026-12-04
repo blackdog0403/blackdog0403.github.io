@@ -35,10 +35,19 @@ NODE_VARS = [
     {"name": "nodegroup", "expression": f"variables.node.metadata.?labels[?'{NG_LABEL}'].orValue('')"},
 ]
 
+
+def pair(var, default):
+    """WARM MIN from an env var such as LARGE="1 3": exactly two non-negative integers."""
+    raw = os.environ.get(var, default)
+    parts = raw.split()
+    if len(parts) != 2 or not all(x.isdigit() for x in parts):
+        raise SystemExit(f'{var}="{raw}": expected two numbers, WARM and MIN, for example {var}="1 3"')
+    return parts
+
 table = {}
 for size, var, dflt in [("large", "LARGE", "1 3"), ("4xlarge", "XL4", "4 6")]:
-    table[size] = env.get(var, dflt).split()
-default = env.get("DEFAULT", "4 6")
+    table[size] = pair(var, dflt)
+default = "none" if env.get("DEFAULT") == "none" else " ".join(pair("DEFAULT", "4 6"))
 values = "{" + ", ".join(f"{json.dumps(k)}: {json.dumps(v)}" for k, v in table.items()) + "}"
 TABLE_VAR = {"name": "table", "expression": values}
 # DEFAULT=none: no annotation at all for sizes outside the table

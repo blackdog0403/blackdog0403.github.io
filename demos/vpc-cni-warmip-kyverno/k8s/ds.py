@@ -58,6 +58,15 @@ def rename(ds, name):
     return ds
 
 
+def pair(var, default):
+    """WARM MIN from an env var such as LARGE="1 3": exactly two non-negative integers."""
+    raw = os.environ.get(var, default)
+    parts = raw.split()
+    if len(parts) != 2 or not all(x.isdigit() for x in parts):
+        raise SystemExit(f'{var}="{raw}": expected two numbers, WARM and MIN, for example {var}="1 3"')
+    return parts
+
+
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
     if mode not in ("method1", "method2"):
@@ -71,12 +80,12 @@ def main():
     else:
         dflt = copy.deepcopy(base)
         set_size_affinity(dflt, "NotIn", ["large", "4xlarge"])
-        set_env(dflt, fixed(*env.get("DEFAULT", "3 5").split()))
+        set_env(dflt, fixed(*pair("DEFAULT", "3 5")))
         out = [dflt]
         for size, var, d in (("large", "LARGE", "1 2"), ("4xlarge", "XL4", "2 8")):
             cp = rename(base, f"aws-node-{size}")
             set_size_affinity(cp, "In", [size])
-            set_env(cp, fixed(*env.get(var, d).split()))
+            set_env(cp, fixed(*pair(var, d)))
             out.append(cp)
     print(yaml.safe_dump({"apiVersion": "v1", "kind": "List", "items": out}, sort_keys=False, width=200))
 

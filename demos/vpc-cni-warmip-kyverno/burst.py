@@ -25,8 +25,13 @@ AWS = (["--profile", os.environ["AWS_PROFILE"]] if os.environ.get("AWS_PROFILE")
     + ["--region", REGION, "--output", "json"]
 
 
-def run(args):
-    return subprocess.run(args, capture_output=True, text=True).stdout
+def run(args, check=True):
+    """Run a command and return its stdout. Stops with the command and its stderr when it fails,
+    unless check is False (polling calls that are expected to fail until the result is ready)."""
+    p = subprocess.run(args, capture_output=True, text=True)
+    if check and p.returncode != 0:
+        raise SystemExit(f"command failed ({p.returncode}): {' '.join(args)}\n{p.stderr.strip()}")
+    return p.stdout
 
 
 def ts(s):
@@ -74,7 +79,7 @@ def main():
     time.sleep(4)
     inc = "?"
     for _ in range(10):
-        r = json.loads(run(["aws", "ssm", "get-command-invocation", "--command-id", cid, "--instance-id", iid] + AWS) or "{}")
+        r = json.loads(run(["aws", "ssm", "get-command-invocation", "--command-id", cid, "--instance-id", iid] + AWS, check=False) or "{}")
         if r.get("Status") in ("Success", "Failed"):
             inc = r.get("StandardOutputContent", "").strip() or "0"
             break
