@@ -48,7 +48,9 @@
     };
     var lang = null;
     try { lang = localStorage.getItem('blog-lang'); } catch (e) {}
-    function run() { apply(lang === 'ko' ? 'ko' : 'en'); }
+    /* The page is rendered in English, so only Korean needs a swap on load. */
+    if (lang !== 'ko') return;
+    function run() { apply('ko'); }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run);
     else run();
   })();

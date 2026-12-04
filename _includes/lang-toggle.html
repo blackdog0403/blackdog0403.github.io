@@ -8,3 +8,14 @@
   <button type="button" data-v="en" aria-pressed="true" onclick="window.blogSetLang &amp;&amp; window.blogSetLang('en')">English</button>
   <button type="button" data-v="ko" aria-pressed="false" lang="ko" onclick="window.blogSetLang &amp;&amp; window.blogSetLang('ko')">한국어</button>
 </div>
+<script>
+  /* Mark the stored language as pressed right away, before the titles are swapped on DOMContentLoaded. */
+  (function () {
+    var lang = null;
+    try { lang = localStorage.getItem('blog-lang'); } catch (e) {}
+    if (lang !== 'ko') return;
+    document.querySelectorAll('.lang-toggle button').forEach(function (b) {
+      b.setAttribute('aria-pressed', b.getAttribute('data-v') === 'ko' ? 'true' : 'false');
+    });
+  })();
+</script>
