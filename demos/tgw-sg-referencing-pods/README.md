@@ -12,7 +12,7 @@ All commands run from this folder. Each step is explained in [Steps](#steps).
 export AWS_PROFILE=<your profile> AWS_REGION=ap-northeast-2
 export TF_VAR_region=$AWS_REGION
 
-terraform init && terraform apply                       # 1. create (about 15 min)
+terraform init && terraform apply                       # 1. create (about 11 min)
 ./tunnel.sh                                             # 2. in a second terminal, leave it running
 ./run-tests.sh                                          # 3. tests 1-3
 terraform apply -var fallback_mode=true && ./run-test4.sh  # 4. test 4
@@ -84,7 +84,7 @@ terraform init
 terraform apply
 ```
 
-- **Takes**: about 15 minutes. The EKS cluster takes most of it.
+- **Takes**: about 11 minutes. The EKS cluster takes about 9 of them.
 - **Result**: the setup for tests 1 to 3, in strict mode with `EXTERNALSNAT=true`.
 
 ### 2. Open the tunnel to the EKS API
@@ -103,10 +103,10 @@ Leave it running. It adds a kubeconfig context `sgref-tunnel` that points to `ht
 ./run-tests.sh
 ```
 
-- **Takes**: about 5 to 10 minutes, mostly waiting for the attachment change and the Flow Logs.
+- **Takes**: about 5 minutes, mostly waiting for the attachment change and the Flow Logs.
 - **Shows**: the Pod security group reference works across the TGW, and only because referencing is on.
 
-Expected output:
+Expected output (key lines; the real output has more, such as `command terminated with exit code 28` before each timeout):
 
 ```text
 == <time> test 1 (sg-pod, branch ENI)
@@ -131,7 +131,7 @@ terraform apply -var fallback_mode=true
 - **Takes**: under a minute for the apply, about 3 minutes for the script.
 - **Shows**: in this mode the traffic leaves with the node IP, so only a node security group rule allows it, and then it allows every Pod on the node.
 
-Expected output:
+Expected output (key lines):
 
 ```text
 == <time> 4a: sg-db allows sg-pod only
@@ -150,17 +150,27 @@ terraform apply -var nfw_enabled=true
 ./run-test-nfw.sh
 ```
 
-- **Takes**: about 5 minutes for the apply (the firewall), about 3 minutes for the script.
+- **Takes**: about 6 minutes for the apply (the firewall), about 3 minutes for the script.
 - **Shows**: with a Network Firewall endpoint inside VPC A on the path, the same `sg-pod` rule no longer allows the Pod.
 
-Expected output:
+Expected output (key lines):
 
 ```text
 == <time> NFW test: sg-db allows sg-pod only, path via NFW endpoint
 NFW test: FAIL (timeout)
 ```
 
-The script recreates the Pod first, and at the end it also prints the firewall's own flow log entries for the target.
+The script recreates the Pod first. Its `aws-node env` lines no longer list `POD_SECURITY_GROUP_ENFORCING_MODE`, because strict mode is the default.
+
+At the end it prints the firewall's own flow log entries for the target, and for this blocked connection that is usually `(none)`. The firewall writes the record only when the flow times out, about 6 minutes after the attempt, while the script waits 120 seconds. To see it later:
+
+```bash
+aws logs filter-log-events --region "$AWS_REGION" --log-group-name "$(terraform output -raw nfw_log_group)" \
+  --start-time $(( ($(date +%s) - 1800) * 1000 )) --filter-pattern '{ $.event.dest_port = 8080 }' \
+  --query 'events[].message' --output text
+```
+
+The entry shows the Pod IP as `src_ip`, the target as `dest_ip`, only SYN packets, and `"reason":"timeout"`. That confirms the attempt went through the firewall endpoint.
 
 To go back to the starting setup without the firewall, run `terraform apply` with no `-var`.
 
@@ -171,7 +181,13 @@ Each probe prints one of `OK (HTTP 200)`, `FAIL (timeout)`, `FAIL (exec error)` 
 - **Pod IP**: the traffic left the Pod's branch ENI without SNAT (tests 1 to 3 and the NFW test).
 - **Node IP**: the traffic was SNATed to the node (test 4).
 
-Flow Logs can take a few minutes to arrive. If the Flow Logs part is empty, query the log group again later (`terraform output -raw flow_log_group`).
+Flow Logs can take a few minutes to arrive, so the result file may miss some lines. In one run, test 4 showed only the 4a REJECT line, and the two 4b ACCEPT lines arrived a few minutes later. To query again:
+
+```bash
+aws logs filter-log-events --region "$AWS_REGION" --log-group-name "$(terraform output -raw flow_log_group)" \
+  --start-time $(( ($(date +%s) - 1800) * 1000 )) --filter-pattern '[iface, src, dst, sport, dport=8080, ...]' \
+  --query 'events[].message' --output text
+```
 
 ## Clean up
 
