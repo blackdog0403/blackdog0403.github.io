@@ -1,0 +1,42 @@
+{%- comment -%}
+  blog: Korean titles in post lists.
+  When the reader has chosen Korean in a report (localStorage 'blog-lang' = 'ko', set by the report's
+  language toggle), every link to a post that has `title_ko` shows that title instead: home cards,
+  archives, tags, categories, "Recently Updated" and related posts. A link is swapped only when its
+  text is exactly the English title, so other links to the post stay as they are. Home cards also
+  show `excerpt_ko` as their summary. Meta tags, the feed and search stay in English.
+  Keep script comments in /* */ form: Chirpy's compress layout joins lines in production.
+{%- endcomment -%}
+{%- assign ko_posts = site.posts | where_exp: 'p', 'p.title_ko' -%}
+{%- if ko_posts.size > 0 -%}
+<script>
+  (function () {
+    var lang = null;
+    try { lang = localStorage.getItem('blog-lang'); } catch (e) {}
+    if (lang !== 'ko') return;
+    var posts = {
+      {%- for p in ko_posts -%}
+      {{ p.url | relative_url | jsonify }}: { en: {{ p.title | jsonify }}, ko: {{ p.title_ko | jsonify }}, summary: {{ p.excerpt_ko | default: '' | jsonify }} }{% unless forloop.last %},{% endunless %}
+      {%- endfor -%}
+    };
+    function run() {
+      document.querySelectorAll('a[href]').forEach(function (a) {
+        var p = posts[a.getAttribute('href')];
+        if (!p || a.textContent.trim() !== p.en) return;
+        a.textContent = p.ko;
+        a.setAttribute('lang', 'ko');
+      });
+      document.querySelectorAll('#post-list .card-wrapper').forEach(function (card) {
+        var link = card.querySelector('a.post-link');
+        var p = link && posts[link.getAttribute('href')];
+        var summary = card.querySelector('.card-text p');
+        if (!p || !p.summary || !summary) return;
+        summary.textContent = p.summary;
+        summary.setAttribute('lang', 'ko');
+      });
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run);
+    else run();
+  })();
+</script>
+{%- endif -%}
