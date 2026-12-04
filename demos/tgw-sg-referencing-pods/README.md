@@ -151,7 +151,7 @@ Each probe prints one of `OK (HTTP 200)`, `FAIL (timeout)`, `FAIL (exec error)` 
 **Test 3 left referencing turned off.** This happens only if `run-tests.sh` was killed hard (for example with `kill -9`) before it could restore it. Turn it back on by hand:
 
 ```bash
-aws ec2 modify-transit-gateway-vpc-attachment --region "$AWS_REGION" \
+aws ec2 modify-transit-gateway-vpc-attachment --region "${AWS_REGION:-${AWS_DEFAULT_REGION:-ap-northeast-2}}" \
   --transit-gateway-attachment-id "$(terraform output -raw attachment_a_id)" \
   --options SecurityGroupReferencingSupport=enable
 ```
