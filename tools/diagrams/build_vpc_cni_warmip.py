@@ -8,6 +8,7 @@ excluded from the site):
     fig1.en.html / .ko     Figure 1, how method 2 gets per-size values into aws-node (wide + phone layout)
     fig2.en.html / .ko     Figure 2, normal operation vs DR fallback, subnet IPs (wide + phone layout)
     fig3.en.html / .ko     Figure 3, what happens when admission fails (wide + phone layout)
+    fig4.en.html / .ko     test order on the one test cluster (wide + phone layout); the report numbers it Figure 2
     preview-figN.LANG.html one figure, wide layout, light mode, for screenshots of the figures
 When assets/reports/vpc-cni-warmip-kyverno.html exists, it also puts the kit block and the figures
 between its <!-- bdk:NAME --> ... <!-- /bdk:NAME --> markers.
@@ -33,26 +34,28 @@ def credit(x, y):
 
 # ============================================================================ Figure 1
 FIG1_LABEL = ("Figure 1. How admission gets per-size values into aws-node. Karpenter launches a node and labels its size. "
-              "When the scheduler binds the aws-node Pod, the API server sends the binding to Kyverno: a ValidatingPolicy "
-              "denies it until the node has a size label, and a MutatingPolicy adds WARM_IP_TARGET and MINIMUM_IP_TARGET "
-              "for that size as annotations. The API server copies them to the Pod, aws-node reads them into its "
-              "environment through the downward API, and ipamd keeps max(MINIMUM, Pods + WARM) IPs",
+              "When the scheduler binds the aws-node Pod, the API server sends the binding to Kyverno: a MutatingPolicy "
+              "adds WARM_IP_TARGET and MINIMUM_IP_TARGET for that size as annotations, then a ValidatingPolicy denies the "
+              "binding while the node has no size label or the values don't match its size, and the scheduler retries. "
+              "The API server copies the annotations to the Pod, aws-node reads them into its environment through the "
+              "downward API, and ipamd keeps max(MINIMUM, Pods + WARM) IPs",
               "그림 1. admission으로 aws-node에 크기별 값을 넣는 흐름. Karpenter가 노드를 띄우고 크기 label을 붙입니다. "
-              "scheduler가 aws-node Pod를 binding하면 API 서버가 그 요청을 Kyverno로 보냅니다. ValidatingPolicy는 노드에 "
-              "크기 label이 생길 때까지 막고, MutatingPolicy는 그 크기의 WARM_IP_TARGET과 MINIMUM_IP_TARGET을 annotation으로 "
-              "붙입니다. API 서버가 이를 Pod로 복사하고, aws-node가 downward API로 env에 읽어 ipamd가 "
-              "max(MINIMUM, Pod + WARM)개의 IP를 유지합니다")
+              "scheduler가 aws-node Pod를 binding하면 API 서버가 그 요청을 Kyverno로 보냅니다. MutatingPolicy가 그 크기의 "
+              "WARM_IP_TARGET과 MINIMUM_IP_TARGET을 annotation으로 붙이고, 이어서 ValidatingPolicy가 노드에 크기 label이 "
+              "없거나 값이 크기와 맞지 않으면 막아 scheduler가 다시 시도합니다. API 서버가 annotation을 Pod로 복사하고, "
+              "aws-node가 downward API로 env에 읽어 ipamd가 max(MINIMUM, Pod + WARM)개의 IP를 유지합니다")
 STEPS1 = [  # (number, icon, title, two detail lines) for the phone layout
     (1, NODE, ("Karpenter launches the node", "Karpenter가 노드를 띄움"),
      [("and adds the label instance-size = large", "크기 label instance-size = large가 붙음")]),
     (2, API, ("Scheduler binds aws-node", "scheduler가 aws-node를 binding"),
      [("API server sends pods/binding to Kyverno", "API 서버가 pods/binding을 Kyverno로 보냄")]),
-    (3, None, ("Gate · ValidatingPolicy", "gate · ValidatingPolicy"),
-     [("No size label yet: denied, retried in seconds", "크기 label이 아직 없으면 거부, 몇 초 뒤 재시도"),
-      ("Size label (or node group label): allowed", "크기 label(또는 node group label)이 있으면 통과")]),
-    (4, None, ("Values · MutatingPolicy", "값 넣기 · MutatingPolicy"),
+    (3, None, ("Values · MutatingPolicy", "값 넣기 · MutatingPolicy"),
      [("large → WARM 1 / MIN 3, others → 4 / 6", "large → WARM 1 / MIN 3, 그 밖 → 4 / 6"),
       ("added as annotations on the Binding", "Binding에 annotation으로 붙임")]),
+    (4, None, ("Gate · ValidatingPolicy", "gate · ValidatingPolicy"),
+     [("No size label yet: denied, retried in seconds", "크기 label이 아직 없으면 거부, 몇 초 뒤 재시도"),
+      ("Values don't match the size: denied, retried", "값이 크기와 맞지 않으면 거부, 재시도"),
+      ("Otherwise: allowed", "둘 다 맞으면 통과")]),
     (5, API, ("API server copies them to the Pod", "API 서버가 Pod로 복사"),
      [("Binding annotations become Pod annotations", "Binding annotation이 Pod annotation이 됨")]),
     (6, DS, ("aws-node reads them", "aws-node가 읽음"),
@@ -62,7 +65,7 @@ STEPS1 = [  # (number, icon, title, two detail lines) for the phone layout
 ]
 LINES1 = [("route", "Admission call (pods/binding)", "admission 호출(pods/binding)"),
           ("ok", "Allowed, values applied", "통과, 값 적용"),
-          ("deny", "Denied until the size label is there", "크기 label이 생길 때까지 거부")]
+          ("deny", "Denied, the scheduler retries", "거부, scheduler가 재시도")]
 
 
 def fig1_wide():
@@ -94,21 +97,24 @@ def fig1_wide():
     # admission
     s += rect(450, 30, 360, 318, "card", 10)
     s += t(466, 56, "Kyverno", None, 14, 700) + t(536, 56, "(any admission webhook)", "(다른 admission webhook도 가능)", 12, 400, "muted")
-    s += rect(466, 74, 328, 104, "card2", 8)
-    s += t(478, 96, "ValidatingPolicy · size gate", "ValidatingPolicy · 크기 gate", 13, 700)
-    s += lines(478, 120, [("Size label or node group label on the node?", "노드에 크기 label이나 node group label이 있나?", 12, 400, "ink"),
-                          ("No: deny, scheduler retries in seconds", "없음: 거부, scheduler가 몇 초 뒤 재시도", 12, 400, "deny"),
-                          ("Yes: allow", "있음: 통과", 12, 400, "ok")], 18)
-    s += rect(466, 192, 328, 142, "card2", 8)
-    s += t(478, 214, "MutatingPolicy · values by size", "MutatingPolicy · 크기별 값", 13, 700)
-    s += lines(478, 238, [("large → WARM 1 / MIN 3", "large → WARM 1 / MIN 3", 12, 700, "acc"),
+    # mutation runs first, the gate (validation) sees the mutated Binding
+    s += rect(466, 74, 328, 118, "card2", 8)
+    s += t(478, 96, "MutatingPolicy · values by size", "MutatingPolicy · 크기별 값", 13, 700) + num(776, 92, 3, "acc", 9)
+    s += lines(478, 118, [("large → WARM 1 / MIN 3", "large → WARM 1 / MIN 3", 12, 700, "acc"),
                           ("4xlarge → WARM 4 / MIN 6", "4xlarge → WARM 4 / MIN 6", 12, 400, "ink"),
                           ("other sizes → WARM 4 / MIN 6 (default)", "그 밖의 크기 → WARM 4 / MIN 6(기본값)", 12, 400, "ink"),
-                          ("Adds them as annotations on the Binding", "Binding에 annotation으로 붙임", 12, 400, "muted")], 19)
+                          ("Adds them as annotations on the Binding", "Binding에 annotation으로 붙임", 12, 400, "muted")], 18)
+    s += path("M630,192 L630,210", "route") + num(650, 201, 4, "acc", 9)
+    s += rect(466, 212, 328, 122, "card2", 8)
+    s += t(478, 234, "ValidatingPolicy · gate", "ValidatingPolicy · gate", 13, 700)
+    s += lines(478, 256, [("Size label (or node group label) on the node?", "노드에 크기 label(또는 node group label)이 있나?", 12, 400, "ink"),
+                          ("Values on the Binding match that size?", "Binding의 값이 그 크기와 맞나?", 12, 400, "ink"),
+                          ("No: deny, scheduler retries in seconds", "아니면: 거부, scheduler가 몇 초 뒤 재시도", 12, 400, "deny"),
+                          ("Yes: allow", "맞으면: 통과", 12, 400, "ok")], 18)
     # arrows and step badges
     s += path("M398,110 L464,110", "route") + num(431, 96, 2, "acc", 9)
-    s += path("M466,160 L400,160", "deny", "stop") + num(431, 174, 3, "deny", 9)
-    s += path("M466,266 L400,266", "ok") + num(431, 252, 4, "ok", 9)
+    s += path("M466,236 L430,236 L430,140 L400,140", "deny", "stop")
+    s += path("M466,300 L400,300", "ok")
     s += path("M262,290 L232,290 L232,196 L200,196", "ok") + num(232, 312, 5, "ok", 9)
     # legend
     s += kit.line(10, 364, 810, 364)
@@ -125,7 +131,7 @@ def fig1_narrow():
     s, y = "", 6
     for n, ic, title, rows in STEPS1:
         h = 40 + 18 * len(rows)
-        k = "deny" if n == 3 else ("acc" if n in (1, 2) else "ok")
+        k = "deny" if n == 4 else ("acc" if n in (1, 2, 3) else "ok")
         s += rect(8, y, 344, h, "card", 8) + num(26, y + 20, n, k, 10)
         x = 44
         if ic:
@@ -342,6 +348,109 @@ def fig3_narrow():
     return svg(360, y + 92, s, *FIG3_LABEL, cls="bdk-narrow")
 
 
+# ============================================================================ Figure 4 (test order)
+FIG4_LABEL = ("Test order. All tests ran one after another on the same cluster (EKS 1.36, one Karpenter NodePool, Kyverno): "
+              "the small-node fleet with one value and then per-size values (Tests 1 and 2), regular Pod bursts (Test 3), "
+              "value mistakes (Test 5), Kyverno failures (Test 4), value change and upgrade with method 2 (Test 6), "
+              "method 1 (Tests 1 and 6), and SGPP Pod bursts (Test 3). At the end the test nodes were removed and method 2 "
+              "was put back",
+              "테스트 순서. 모든 테스트를 같은 클러스터(EKS 1.36, Karpenter NodePool 1개, Kyverno)에서 차례로 돌렸습니다. "
+              "작은 노드 fleet을 같은 값, 크기별 값으로 띄우고(테스트 1·2), 일반 Pod 버스트(테스트 3), 값 설정 실수(테스트 5), "
+              "Kyverno 장애(테스트 4), 방법 2 값 변경과 업그레이드(테스트 6), 방법 1(테스트 1·6), SGPP Pod 버스트(테스트 3) 순서입니다. "
+              "끝나면 테스트 노드를 지우고 방법 2로 되돌렸습니다")
+# (test pill, what I changed: 2 lines, what I measured: 2 lines, launches new nodes)
+ROWS4 = [
+    (("Tests 1 · 2", "테스트 1 · 2"),
+     [("Method 2, one value for all sizes, then per size", "방법 2, 모든 크기 같은 값 → 크기별 값"),
+      ("New fleet: 4xlarge × 1 + large × 8", "새 fleet: 4xlarge 1대 + large 8대")],
+     [("Values on each new aws-node, gate denials", "새 aws-node마다 값, gate 거부"),
+      ("Subnet IPs per node and in total", "노드별·전체 서브넷 IP")], True),
+    (("Test 3", "테스트 3"),
+     [("One large node: regular Pods 3 → 13", "large 1대: 일반 Pod 3 → 13개"),
+      ("for 4/6, 3/3, 2/3, 1/3", "값 4/6, 3/3, 2/3, 1/3마다")],
+     [("Seconds until the last Pod is Ready", "마지막 Pod Ready까지 걸린 시간"),
+      ("Pods started at once", "바로 뜬 Pod 수")], False),
+    (("Test 5", "테스트 5"),
+     [("Policy without a default + an xlarge node", "기본값 없는 정책 + xlarge 1대"),
+      ("Values 0/0 and 0/3 on a large node", "large 노드에 값 0/0, 0/3")],
+     [("IPs the node holds", "노드가 잡은 IP"),
+      ("Pods that get no IP", "IP를 못 받는 Pod")], True),
+    (("Test 4", "테스트 4"),
+     [("Kyverno at 0 replicas, or no endpoints", "Kyverno replica 0, 또는 엔드포인트 비움"),
+      ("(Fail / Ignore), then one new node", "(Fail / Ignore) 뒤 새 노드 1대")],
+     [("Node Ready, values on aws-node", "노드 Ready, aws-node 값"),
+      ("Other Pods, recovery", "다른 Pod, 복구 뒤 상태")], True),
+    (("Test 6 · method 2", "테스트 6 · 방법 2"),
+     [("Values 1/3 → 2/3 → 1/3 with ping", "ping을 돌리며 값 1/3 → 2/3 → 1/3"),
+      ("v1.23.2 → v1.23.3 by apply, by replace", "v1.23.2 → v1.23.3, apply와 replace")],
+     [("Time to new values, ping loss", "새 값 반영 시간, ping 손실"),
+      ("Downward API env after upgrade", "업그레이드 뒤 downward API env")], False),
+    (("Tests 1 · 6 · method 1", "테스트 1 · 6 · 방법 1"),
+     [("One DaemonSet per size, 4 new large nodes", "DaemonSet 분리, 새 large 4대"),
+      ("apply upgrade, value change with ping", "apply 업그레이드, ping을 돌리며 값 변경")],
+     [("Which aws-node lands on a new node", "새 노드에 뜨는 aws-node"),
+      ("Affinity after upgrade, ping loss", "업그레이드 뒤 affinity, ping 손실")], True),
+    (("Test 3 · SGPP", "테스트 3 · SGPP"),
+     [("ENABLE_POD_ENI on, SGPP Pods 0 → 9", "ENABLE_POD_ENI 켜고 SGPP Pod 0 → 9개"),
+      ("for 1/3 and 4/6", "값 1/3, 4/6마다")],
+     [("Seconds until all 9 are Ready", "9개 모두 Ready까지 걸린 시간"),
+      ("Node IP pool, branch ENIs", "노드 IP 풀, branch ENI")], False),
+]
+CLUSTER4 = ("Same cluster for every step: EKS 1.36 · one Karpenter NodePool (m6i large / xlarge / 4xlarge) · Kyverno v1.20",
+            "모든 단계가 같은 클러스터: EKS 1.36 · Karpenter NodePool 1개(m6i large / xlarge / 4xlarge) · Kyverno v1.20")
+END4 = ("End: test nodes removed, method 2 with per-size values put back",
+        "끝: 테스트 노드를 지우고 방법 2와 크기별 값으로 되돌림")
+
+
+def pill(x, y, pair, w):
+    return rect(x, y - 13, w, 24, "pill", 12) + t(x + w / 2, y + 4, *pair, 12, 700, "acc", "middle")
+
+
+def fig4_wide():
+    s = t(10, 18, *CLUSTER4, 12, 700, "muted")
+    for x, h in ((52, ("Test", "테스트")), (236, ("What I changed", "바꾼 것")), (560, ("What I measured", "잰 것"))):
+        s += t(x, 44, *h, 12, 700, "muted")
+    y0, step = 58, 52
+    s += kit.line(26, y0 + 8, 26, y0 + 8 + step * len(ROWS4), "rule")
+    for i, (name, changed, measured, nodes) in enumerate(ROWS4):
+        y = y0 + i * step
+        s += rect(46, y, 764, 44, "card", 8)
+        s += num(26, y + 22, i + 1, "acc", 10)
+        s += pill(56, y + 22, name, 162)
+        if nodes:
+            s += icon(EC2G, 228, y + 13, 18)
+        s += lines(252, y + 18, [(en, ko, 12, 400, "ink") for en, ko in changed], 16)
+        s += lines(560, y + 18, [(en, ko, 12, 400, "ink") for en, ko in measured], 16)
+    y = y0 + len(ROWS4) * step
+    s += rect(46, y, 764, 32, "okbox", 8) + mark(26, y + 16, True, 10) + t(60, y + 21, *END4, 12, 700, "ok")
+    y += 48
+    s += kit.line(10, y, 810, y)
+    s += legend_icon(10, y + 24, EC2G, "Karpenter launches new nodes in this step", "이 단계에서 Karpenter가 새 노드를 띄움", size=18)
+    s += credit(10, y + 50)
+    return svg(820, y + 58, s, *FIG4_LABEL, cls="bdk-wide")
+
+
+def fig4_narrow():
+    s, y = t(12, 18, "Same cluster for every step", "모든 단계가 같은 클러스터", 12, 700, "muted"), 30
+    for i, (name, changed, measured, nodes) in enumerate(ROWS4):
+        s += rect(8, y, 344, 136, "card", 10)
+        s += num(26, y + 22, i + 1, "acc", 10) + pill(44, y + 22, name, 180)
+        if nodes:
+            s += icon(EC2G, 324, y + 12, 18)
+        s += t(20, y + 52, "Changed", "바꾼 것", 12, 700, "muted")
+        s += lines(20, y + 68, [(en, ko, 12, 400, "ink") for en, ko in changed], 16)
+        s += t(20, y + 106, "Measured", "잰 것", 12, 700, "muted")
+        s += lines(90, y + 106, [(en, ko, 12, 400, "ink") for en, ko in measured], 16)
+        y += 144
+    s += rect(8, y, 344, 48, "okbox", 10) + mark(26, y + 24, True, 10)
+    s += lines(44, y + 20, [("End: test nodes removed,", "끝: 테스트 노드를 지우고", 12, 700, "ok"),
+                            ("method 2 put back", "방법 2로 되돌림", 12, 700, "ok")], 16)
+    y += 64
+    s += legend_icon(12, y, EC2G, "New nodes in this step", "이 단계에서 새 노드를 띄움", size=18)
+    s += t(12, y + 26, *CREDIT, 12, 400, "muted")
+    return svg(360, y + 34, s, *FIG4_LABEL, cls="bdk-narrow")
+
+
 # ============================================================================ pages
 PREVIEW = """<!doctype html>
 <html lang="{lang}" data-lang="{lang}" data-bs-theme="light">
@@ -366,7 +475,8 @@ def inject(text, name, content):
     return pat.sub(lambda m: m.group(1) + "\n" + content + "\n" + m.group(3), text, count=1)
 
 
-FIGS = {1: (fig1_wide, fig1_narrow), 2: (fig2_wide, fig2_narrow), 3: (fig3_wide, fig3_narrow)}
+FIGS = {1: (fig1_wide, fig1_narrow), 2: (fig2_wide, fig2_narrow), 3: (fig3_wide, fig3_narrow),
+        4: (fig4_wide, fig4_narrow)}
 
 
 def main():
