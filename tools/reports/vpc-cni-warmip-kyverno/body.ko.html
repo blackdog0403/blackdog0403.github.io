@@ -1,0 +1,323 @@
+<section class="sec" id="ko-intro"><header class="sec-head"><h2>이 글을 쓰게 된 이유</h2></header><div class="prose">
+<p>EKS에서 VPC CNI는 노드마다 Pod에 줄 IP를 미리 잡아 둡니다. 얼마나 잡을지는 aws-node DaemonSet의 <code>WARM_IP_TARGET</code> / <code>MINIMUM_IP_TARGET</code> 같은 환경 변수로 정하는데요, DaemonSet이 하나라서 클러스터의 모든 노드가 같은 값을 씁니다.</p>
+<p>Cluster Autoscaler를 쓸 때는 이게 큰 문제가 아니었습니다. 노드 그룹 안의 인스턴스 타입은 CPU 코어 수와 메모리 양이 같아야 해서(<a href="https://github.com/kubernetes/autoscaler/blob/master/cluster-autoscaler/cloudprovider/aws/README.md#using-mixed-instances-policies-and-spot-instances" target="_blank" rel="noopener">Cluster Autoscaler AWS 문서</a>) 노드 그룹마다 비슷한 크기를 묶어 썼고, 값 하나로도 대부분의 노드에 맞았거든요. Karpenter로 넘어오면서 NodePool 하나에 여러 크기를 열어 두고 그때 구할 수 있는 인스턴스로 노드를 띄우게 됐는데요, 큰 인스턴스를 못 구하면 작은 인스턴스 여러 대로 같은 용량을 채우는 식입니다. 그러면 노드 수가 늘어난 만큼 노드마다 잡아 두는 예비 IP도 같이 늘어납니다.</p>
+<p>서브넷 IP가 빠듯하면 작은 노드만 값을 낮추고 싶어지는데, VPC CNI에는 아직 그런 기능이 없습니다. 이 기능 요청이 공개 이슈 <a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630" target="_blank" rel="noopener">#3630</a>이고, <a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630#issuecomment-4461368990" target="_blank" rel="noopener">코멘트</a>(2026년 5월 15일)에 Kyverno로 aws-node Pod에 값을 넣는 우회 방법이 소개돼 있습니다. Karpenter가 여러 크기를 섞어 띄우는 클러스터에서도 이 방법이 동작하는지, 운영할 때 어디서 막히는지는 나와 있지 않아서 직접 테스트해 봤습니다. 확인한 질문은 네 가지입니다.</p>
+<ul>
+<li>Karpenter가 새로 띄우는 노드마다 크기에 맞는 값이 들어가는가 (테스트 1)</li>
+<li>작은 노드만 값을 낮추면 IP가 얼마나 줄어드는가 (테스트 2)</li>
+<li>그 대가로 Pod 시작이 얼마나 느려지는가 (테스트 3)</li>
+<li>Kyverno 장애, 잘못된 값, VPC CNI 업그레이드 때 값이 어떻게 되는가 (테스트 4~6)</li>
+</ul>
+<p>Cluster Autoscaler에서 Karpenter로 옮기면서 인스턴스 크기를 넓혀 보려는 분들, <a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630#issuecomment-4461368990" target="_blank" rel="noopener">#3630의 우회 방법</a>을 운영에 넣어 볼지 고민 중인 분들께 도움이 될 것 같습니다. <a href="#ko-code">테스트 코드</a>도 함께 올려 두었습니다.</p>
+</div></section>
+
+<section class="sec" id="ko-s1"><header class="sec-head"><h2>노드 크기별 값과 두 가지 방법</h2></header><div class="prose">
+<p><code>WARM_IP_TARGET</code>과 <code>MINIMUM_IP_TARGET</code>을 주면 노드는 secondary IP를 <code>max(MINIMUM_IP_TARGET, 사용 중인 Pod 수 + WARM_IP_TARGET)</code>개 잡습니다. 값이 없으면 기본값 <code>WARM_ENI_TARGET=1</code>로 ENI 한 장 분량의 IP를 통째로 예비로 둡니다(<a href="https://github.com/aws/amazon-vpc-cni-k8s#warm_ip_target" target="_blank" rel="noopener">VPC CNI README</a>). 이 글의 측정값은 모두 이 식과 같았습니다. 아래에서 WARM은 <code>WARM_IP_TARGET</code>(비워 둘 예비 IP 수), MIN은 <code>MINIMUM_IP_TARGET</code>(최소로 잡아 둘 IP 수)인데요, "WARM 1 / MIN 3"은 <code>WARM_IP_TARGET=1</code>, <code>MINIMUM_IP_TARGET=3</code>이라는 뜻입니다.</p>
+<p>값이 aws-node의 환경 변수라서, 크기별로 다른 값을 주는 방법은 두 가지입니다.</p>
+<div class="scroll"><table>
+<thead><tr><th>방법</th><th>동작 방식</th></tr></thead>
+<tbody>
+<tr><td>방법 1 · DaemonSet 분리</td><td>aws-node를 크기별로 복사(<code>aws-node-large</code>, <code>aws-node-4xlarge</code>)해서 값을 고정하고, 크기 label에 대한 node affinity로 나눕니다. 원래 aws-node는 그 크기를 제외(<code>NotIn</code>)하고 기본값을 둡니다</td></tr>
+<tr><td>방법 2 · Kyverno 주입</td><td>aws-node는 하나만 둡니다. aws-node Pod가 노드에 배치될 때(<code>pods/binding</code>) Kyverno가 노드의 <code>karpenter.k8s.aws/instance-size</code> label을 읽고 그 크기의 값을 annotation으로 붙입니다. API 서버가 Binding의 annotation을 Pod로 복사하고, aws-node는 downward API로 이걸 env로 읽습니다</td></tr>
+</tbody>
+</table></div>
+<p class="cap"><b>표 1.</b> 크기별 값을 넣는 두 가지 방법</p>
+<figure class="fig">
+<!-- bdk:fig1.ko -->
+<!-- /bdk:fig1.ko -->
+</figure>
+<p class="cap"><b>그림 1.</b> Kyverno로 aws-node에 크기별 값을 넣는 흐름(방법 2). 1 Karpenter가 노드를 띄우고 label을 붙임. 2 aws-node binding이 Kyverno로 감. 3 MutatingPolicy가 값을 annotation으로 붙임. 4 노드에 크기 label이 없거나 값이 크기와 맞지 않으면 gate가 거부하고 scheduler가 재시도. 5 API 서버가 Pod로 복사. 6 aws-node가 downward API로 읽음.</p>
+<p><a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630#issuecomment-4461368990" target="_blank" rel="noopener">#3630 코멘트</a>는 값을 노드 label에 적어 두고 Kyverno가 그 label을 aws-node Pod로 복사하는 방식이고, env는 EKS add-on의 <code>extraEnv</code>로 넣습니다. 그런데 Karpenter는 직접 정한 label을 NodePool 단위로 붙여서, 크기별 label을 쓰려면 크기마다 NodePool을 나눠야 합니다. 그래서 저는 값을 정책 안의 표로 두고 instance-size label로 골라 binding 때 넣도록 바꿨습니다. 방법 2에는 정책이 두 개 들어갑니다. 값을 붙이는 mutation과, 노드에 크기 label이 없거나 붙은 값이 노드 크기와 맞지 않으면 배치를 막는 gate입니다. 둘 다 <code>kube-system</code>의 <code>aws-node-*</code> binding에만 걸려서 다른 Pod는 이 정책의 영향을 받지 않습니다.</p>
+</div></section>
+
+<section class="sec" id="ko-s2"><header class="sec-head"><p class="eyebrow">01</p><h2>여섯 가지 테스트 결과</h2></header><div class="prose">
+<div class="scroll"><table class="results">
+<thead><tr><th>테스트</th><th>질문</th><th>한 일</th><th>결과</th></tr></thead>
+<tbody>
+<tr><td>테스트 1 · 크기별 값 주입</td><td>새 노드마다 크기에 맞는 값이 들어가나</td><td>방법 1·2로 새 노드 약 20대를 띄우고 → aws-node가 받은 값과 gate 거부 횟수를 봄</td><td>평소에는 모두 맞는 값. 다시 돌릴 때 8대 중 1대가 기본값이었고, gate에 값 확인을 더한 뒤 16대 모두 맞음</td></tr>
+<tr><td>테스트 2 · 작은 노드 IP 절감</td><td>작은 노드만 낮추면 IP가 얼마나 줄어드나</td><td>작은 노드 8대에 일반 Pod 3개씩, 값 WARM 4 / MIN 6과 WARM 1 / MIN 3으로 → 서브넷 IP를 셈</td><td>서브넷 IP 64 → 40개 (노드당 7 → 4개)</td></tr>
+<tr><td>테스트 3 · Pod 시작 지연</td><td>그 대가로 Pod가 얼마나 늦게 뜨나</td><td>작은 노드 1대에서 일반 Pod 3 → 13개, SGPP Pod 0 → 9개 → Pod마다 Ready까지 시간을 잼</td><td>WARM 1 / MIN 3이면 마지막 일반 Pod Ready까지 65~83초(WARM 4 / MIN 6은 16~32초). SGPP Pod는 두 값 모두 2~4초</td></tr>
+<tr><td>테스트 4 · Kyverno 장애</td><td>Kyverno가 장애일 때 새 노드는 어떻게 되나</td><td>Kyverno 응답 불가(Fail, Ignore) 또는 replica 0에서 새 노드 1대 → 노드와 aws-node 상태를 봄</td><td>Fail: Kyverno가 돌아올 때까지 노드 NotReady. Ignore와 replica 0: aws-node가 기본값으로 뜸</td></tr>
+<tr><td>테스트 5 · 값 설정 실수</td><td>정책 값을 잘못 넣으면 어떻게 되나</td><td>기본값 없이 표에 없는 크기, 값 WARM 0 / MIN 0과 WARM 0 / MIN 3 → 노드가 잡은 IP와 IP를 못 받은 Pod를 셈</td><td>기본값이 없을 때와 WARM 0 / MIN 0은 기본값으로 돌아감. WARM 0 / MIN 3은 새 Pod 10개가 5분 넘게 IP를 못 받음</td></tr>
+<tr><td>테스트 6 · 값 변경과 업그레이드</td><td>값을 바꾸거나 aws-node를 올려도 값이 남나</td><td>ping을 돌리며 값 변경, v1.23.2 → v1.23.3을 <code>kubectl apply</code>와 <code>kubectl replace</code>로 업그레이드</td><td>값은 aws-node 재시작 뒤 반영, ping 손실 없음. <code>replace</code>는 값을 지움(방법 2), <code>apply</code>는 크기 분리를 지움(방법 1)</td></tr>
+</tbody>
+</table></div>
+<p class="cap"><b>표 2.</b> 테스트 결과. 서울 리전(ap-northeast-2), 2026년 12월 2~4일, Amazon EKS 1.36, 직접 관리하는 VPC CNI v1.23.3, Karpenter v1.15.3, Kyverno v1.20.0</p>
+</div></section>
+
+<section class="sec" id="ko-s3"><header class="sec-head"><p class="eyebrow">02</p><h2>테스트 환경</h2></header><div class="prose">
+<p>서울 리전에 Terraform으로 테스트용 클러스터를 따로 만들었습니다. EKS API 엔드포인트는 private으로만 열고 Session Manager 포트 포워딩으로 접속했구요. 아주 큰 인스턴스 대신 크기 비율만 살려서 줄였는데요, m6i.4xlarge가 큰 노드, m6i.large가 큰 노드를 못 구할 때 대신 띄우는 작은 노드 역할입니다. CPU로 8배 차이입니다.</p>
+<div class="scroll"><table>
+<thead><tr><th class="nw">구성 요소</th><th>설정</th></tr></thead>
+<tbody>
+<tr><td>클러스터</td><td>Amazon EKS 1.36, private API 엔드포인트, NAT gateway 1개. Kyverno와 Karpenter는 t3.large 1대짜리 관리형 노드 그룹에서 실행</td></tr>
+<tr><td>VPC CNI</td><td>v1.23.3, 직접 관리하는 aws-node DaemonSet(EKS add-on 아님). 테스트 중에 v1.23.4가 나왔는데, 이 글에서 다루는 함수는 바뀌지 않았습니다</td></tr>
+<tr><td>Karpenter</td><td>v1.15.3, NodePool 하나에 m6i.large, m6i.xlarge, m6i.4xlarge</td></tr>
+<tr><td>Kyverno</td><td>v1.20.0(Helm chart 3.10.0), <code>ValidatingPolicy</code>(gate) 1개, <code>MutatingPolicy</code>(값) 1개</td></tr>
+<tr><td>노드</td><td>m6i.4xlarge: ENI 8장 × IPv4 30개. m6i.large: 3장 × 10개. m6i.xlarge: 4장 × 15개</td></tr>
+<tr><td>워크로드</td><td>pause Pod, 노드당 일반 Pod 3개</td></tr>
+</tbody>
+</table></div>
+<p class="cap"><b>표 3.</b> 구성 요소와 설정</p>
+<p>IP 수는 EC2 API(ENI별 secondary IP), ipamd introspection API(Pod에 나눠 준 IP), ipamd 프로세스 환경 변수(<code>/proc/&lt;pid&gt;/environ</code>)에서 읽어서, aws-node가 실제로 어떤 값으로 돌았는지까지 확인했습니다. 서브넷 소비는 노드가 잡은 IP에 ENI마다 primary IP 1개를 더한 값입니다.</p>
+<p>모든 테스트는 이 클러스터 하나에서 아래 순서로 차례로 돌렸습니다. 이어지는 섹션은 이 순서가 아니라 테스트 번호 순서입니다.</p>
+<figure class="fig">
+<!-- bdk:fig4.ko -->
+<!-- /bdk:fig4.ko -->
+</figure>
+<p class="cap"><b>그림 2.</b> 테스트 클러스터 하나에서 테스트를 돌린 순서. EC2 아이콘은 Karpenter가 새 노드를 띄운 단계입니다.</p>
+</div></section>
+
+<section class="sec" id="ko-t1"><header class="sec-head"><p class="eyebrow">03</p><h2>테스트 1 · 크기별 값 주입</h2></header><div class="prose">
+<ul class="facts"><li><b>질문</b> Karpenter가 새로 띄우는 노드마다 크기에 맞는 값이 들어가나<br><b>조건과 절차</b> 방법 2, 값 표는 large에 WARM 1 / MIN 3, 그 밖의 크기에 WARM 4 / MIN 6 → Karpenter로 새 노드를 띄움(모두 약 20대) → 방법 1로 새 large 노드 4대를 같은 방식으로<br><b>잰 것</b> aws-node Pod마다 붙은 annotation과 ipamd가 실제로 받은 env 값, gate 거부 횟수, 노드 Ready까지 걸린 시간</li></ul>
+<p>방법 2로 평소처럼 운영하는 동안 Karpenter가 띄운 노드 약 20대가 모두 크기에 맞는 값을 받았습니다. 다만 새 노드가 뜰 때 순서가 엇갈리는 경우가 있었는데요, 2대에서는 노드에 크기 label(<code>instance-size</code>)이 붙기 전에 aws-node Pod가 먼저 그 노드에 배치되려고 했습니다. 이때는 Kyverno가 노드 크기를 알 수 없어서 맞는 값을 넣을 수 없거든요. gate가 이 배치를 한 번 거부했고, 약 6초 뒤 label이 붙은 다음 다시 배치될 때 맞는 값이 들어갔습니다. gate가 없었다면 이 2대의 aws-node는 기본값으로 떴을 겁니다.</p>
+[[SNIP:aws-node 스케줄링 이벤트 (시각, Pod, 횟수, 메시지)]]
+2026-12-03T12:02:02Z  aws-node-jf744  1  running Bind plugin "DefaultBinder":
+  admission webhook "vpol.validate.kyverno.svc-fail-finegrained-aws-node-size-gate" denied the request:
+  Policy aws-node-size-gate failed: node ip-10-70-22-229.ap-northeast-2.compute.internal has no instance-size label yet
+[[/SNIP]]
+<p>작은 노드에 WARM 1 / MIN 3을 주는 정책을 넣은 상태로 작은 노드 8대를 새로 바꿔 띄웠을 때는 8대 모두 annotation이 WARM 1 / MIN 3이었고, gate가 막은 건은 없었고, NodeClaim을 만든 뒤 27~33초에 Ready가 됐습니다.</p>
+<p>12월 4일에 스크립트를 모두 다시 돌렸을 때는 새 작은 노드 8대 중 1대가 WARM 1 / MIN 3이 아니라 WARM 4 / MIN 6으로 떴는데, gate는 한 번도 막지 않았습니다. mutation이 gate보다 먼저 실행되고 둘 다 <code>resource.Get()</code>으로 Node를 따로 읽으니까, 두 번 읽는 사이에 크기 label이 붙은 것으로 보입니다. mutation은 크기를 못 봐서 기본값을 넣었고, gate는 label을 봐서 통과시킨 거죠. validating admission은 mutation이 끝난 객체를 보기 때문에, gate에 Binding의 annotation이 노드 크기의 값과 같은지 비교하는 규칙을 하나 더 넣었습니다. 확인을 위해 mutation은 WARM 2 / MIN 3, gate는 WARM 1 / MIN 3으로 일부러 다르게 두었더니 binding이 15번 거부됐고, 둘을 WARM 1 / MIN 3으로 맞추자 10초 안에 WARM 1 / MIN 3으로 배치됐습니다. 새 규칙을 넣은 뒤 작은 노드 8대를 두 번 더 새로 띄웠을 때는 모두 WARM 1 / MIN 3이었습니다. 다만 이때는 경합이 다시 생기지 않아서 새 규칙이 실제로 막은 건은 없었습니다.</p>
+[[SNIP:두 정책의 값을 일부러 다르게 했을 때 aws-node 스케줄링 이벤트 (시각, Pod, 횟수, 메시지)]]
+2026-12-04T00:24:31Z  aws-node-s88wr  15  running Bind plugin "DefaultBinder":
+  admission webhook "vpol.validate.kyverno.svc-fail-finegrained-aws-node-size-gate" denied the request:
+  Policy aws-node-size-gate failed: values on the binding do not match size large of node ip-10-70-23-216.ap-northeast-2.compute.internal
+[[/SNIP]]
+<div class="scroll"><table>
+<thead><tr><th>방법</th><th>새 노드</th><th>결과</th></tr></thead>
+<tbody>
+<tr><td>방법 1 · DaemonSet 분리</td><td>m6i.large 4대</td><td>4대 모두 <code>aws-node-large</code>만 뜨고 32~34초에 Ready. 전체 IP 수는 방법 2와 같음</td></tr>
+<tr><td>방법 2 · Kyverno 주입</td><td>약 20대, 모든 크기</td><td>먼저 온 binding 2건은 gate가 막음. 다시 돌릴 때 8대 중 1대가 기본값, gate에 값 확인을 더한 뒤 16대 모두 맞는 값</td></tr>
+</tbody>
+</table></div>
+<p class="cap"><b>표 4.</b> 테스트 1 · 크기별 값 주입</p>
+<p>두 방법의 차이는 업그레이드 때 납니다(<a href="#ko-t6">테스트 6 · 값 변경과 업그레이드</a>).</p>
+</div></section>
+
+<section class="sec" id="ko-t2"><header class="sec-head"><p class="eyebrow">04</p><h2>테스트 2 · 작은 노드 IP 절감</h2></header><div class="prose">
+<ul class="facts"><li><b>질문</b> 작은 노드만 값을 낮추면 IP가 얼마나 줄어드나<br><b>조건과 절차</b> m6i.4xlarge 1대(WARM 4 / MIN 6) + m6i.large 8대, 노드마다 일반 Pod 3개 → 작은 노드 값 WARM 4 / MIN 6으로 한 번, WARM 1 / MIN 3으로 한 번, 매번 새 노드로<br><b>잰 것</b> 노드별 secondary IP와 ENI 수(EC2 API), 노드별·전체 서브넷 IP</li></ul>
+<p>작은 노드로 채운 구성은 m6i.4xlarge 1대와 m6i.large 8대이고, 모두 Karpenter로 새로 띄웠습니다. 노드마다 일반 Pod는 3개입니다. 큰 노드는 두 번 모두 WARM 4 / MIN 6으로 두고 작은 노드 값만 바꿨습니다.</p>
+<figure class="fig">
+<!-- bdk:fig2.ko -->
+<!-- /bdk:fig2.ko -->
+</figure>
+<p class="cap"><b>그림 3.</b> 노드당 일반 Pod 3개일 때의 서브넷 IP, 측정값(큰 노드 역할 m6i.4xlarge, 작은 노드 역할 m6i.large)</p>
+<div class="scroll"><table class="results">
+<thead><tr><th>작은 노드 값</th><th>작은 노드 1대가 잡은 IP</th><th>작은 노드 1대 서브넷 소비</th><th>작은 노드 8대</th><th>전체 9대</th></tr></thead>
+<tbody>
+<tr><td>WARM 4 / MIN 6, 큰 노드와 같은 값</td><td>7</td><td>8</td><td>64</td><td>72</td></tr>
+<tr><td>WARM 1 / MIN 3, 작은 노드만</td><td>4</td><td>5</td><td class="ok">40</td><td>48</td></tr>
+</tbody>
+</table></div>
+<p class="cap"><b>표 5.</b> 테스트 2 · 작은 노드 IP 절감. 노드마다 ENI는 1장이었습니다</p>
+<p>노드당 줄어드는 양은 <code>max(MIN, Pod 수 + WARM)</code>의 차이라서, 지금 쓰는 값과 작은 노드에 일반 Pod가 몇 개 뜨는지에 따라 달라집니다. 노드당 Pod 3개면 WARM 3 / MIN 3은 6개, WARM 2 / MIN 3은 5개를 잡습니다. Pod 보안 그룹을 쓰는 Pod의 IP와 trunk ENI는 warm 값과 관계없어서 그대로입니다.</p>
+</div></section>
+
+<section class="sec" id="ko-t3"><header class="sec-head"><p class="eyebrow">05</p><h2>테스트 3 · Pod 시작 지연</h2></header><div class="prose">
+<ul class="facts"><li><b>질문</b> 예비 IP가 적으면 Pod가 얼마나 늦게 뜨나<br><b>조건과 절차</b> 일반 Pod 3개가 뜬 m6i.large 1대 → 한 번에 13개로 늘림, 값마다(WARM 4 / MIN 6, WARM 3 / MIN 3, WARM 2 / MIN 3, WARM 1 / MIN 3) 2~3번 → 같은 노드에서 SGPP Pod 0 → 9개<br><b>잰 것</b> Pod마다 생성부터 Ready까지 걸린 시간, <code>FailedCreatePodSandBox</code> 이벤트, 노드가 잡은 IP 수</li></ul>
+<p>예비 IP가 적으면 한꺼번에 뜨는 Pod는 기다려야 합니다. 작은 노드 한 대에서 일반 Pod를 3개에서 13개로 한 번에 늘렸고, 값마다 2~3번씩 쟀습니다.</p>
+<div class="scroll"><table class="results">
+<thead><tr><th>작은 노드 값</th><th>새 Pod 10개 중 바로 뜬 수</th><th>마지막 Pod Ready까지</th><th>중앙값</th></tr></thead>
+<tbody>
+<tr><td>WARM 4 / MIN 6</td><td>4</td><td>16~32초</td><td>12~14초</td></tr>
+<tr><td>WARM 3 / MIN 3</td><td>3</td><td>29~43초</td><td>12~14초</td></tr>
+<tr><td>WARM 2 / MIN 3</td><td>2</td><td>29~54초</td><td>13~26초</td></tr>
+<tr><td>WARM 1 / MIN 3</td><td>1</td><td class="no">65~83초</td><td>30~40초</td></tr>
+</tbody>
+</table></div>
+<p class="cap"><b>표 6.</b> 테스트 3 · Pod 시작 지연, m6i.large 한 대에서 일반 Pod 3 → 13개. 12월 3일과 4일 두 번 측정한 범위입니다</p>
+<p>ipamd는 5초마다 예비 IP를 WARM 개수만큼 다시 채우는데, IP를 기다리는 Pod 수는 세지 않습니다(<a href="https://github.com/aws/amazon-vpc-cni-k8s/blob/v1.23.3/pkg/ipamd/ipamd.go" target="_blank" rel="noopener"><code>datastoreTargetState()</code></a>). 그래서 예비 IP 수만큼은 바로 뜨고, 나머지는 WARM 개수씩 약 12초 간격으로 뜹니다. 기다리는 Pod에는 IP를 받을 때까지 <code>FailedCreatePodSandBox</code> 이벤트가 찍힙니다.</p>
+<p>Pod 보안 그룹을 쓰는 Pod는 다르게 동작합니다. 같은 노드에서 <code>ENABLE_POD_ENI=true</code>와 <code>SecurityGroupPolicy</code>를 넣고 SGPP Pod를 0개에서 9개로 늘렸습니다.</p>
+<div class="scroll"><table class="results">
+<thead><tr><th>작은 노드 값</th><th>SGPP Pod 9개 Ready까지</th><th>노드가 잡은 IP</th></tr></thead>
+<tbody>
+<tr><td>WARM 4 / MIN 6</td><td class="ok">2~3초</td><td>7 (변화 없음)</td></tr>
+<tr><td>WARM 1 / MIN 3</td><td class="ok">3~4초</td><td>4 (변화 없음)</td></tr>
+</tbody>
+</table></div>
+<p class="cap"><b>표 7.</b> 테스트 3 · Pod 시작 지연, m6i.large 한 대에서 SGPP Pod 0 → 9개</p>
+<p>SGPP Pod는 VPC Resource Controller가 붙여 주는 branch ENI로 IP를 받아서 warm 값과 관계가 없습니다. 다만 지운 SGPP Pod의 branch ENI는 기본 60초 cooldown 동안 남아 있습니다(<a href="https://github.com/aws/amazon-vpc-resource-controller-k8s/blob/master/docs/sgp/sgp_config_options.md" target="_blank" rel="noopener">SGP 설정 옵션</a>). 그래서 branch ENI 한도가 찬 노드(m6i.large는 9개)에서 SGPP Pod를 지우자마자 새로 띄우면 두 값 모두 처음 측정에서는 62초, 다시 돌렸을 때는 123~124초를 기다렸습니다. 작은 노드에서 SGPP Pod 교체가 잦다면, 시작 시간을 정하는 건 warm 값이 아니라 branch ENI 한도와 이 cooldown입니다.</p>
+</div></section>
+
+<section class="sec" id="ko-t4"><header class="sec-head"><p class="eyebrow">06</p><h2>테스트 4 · Kyverno 장애</h2></header><div class="prose">
+<ul class="facts"><li><b>질문</b> Kyverno가 응답하지 못할 때 새 노드는 어떻게 되나<br><b>조건과 절차</b> 방법 2 → Kyverno replica 0, 또는 failurePolicy Fail과 Ignore에서 Service 엔드포인트 비우기 → m6i.large 1대와 일반 Pod 1개 추가 → Kyverno 복구<br><b>잰 것</b> 노드 Ready, aws-node가 배치됐는지(Pending인지)와 그 값, 일반 Pod, Kyverno 복구 뒤 상태</li></ul>
+<p>방법 2는 노드가 뜰 때 Kyverno가 응답해야 동작합니다. 그래서 장애 상태 세 가지에서 새 노드를 띄워 봤습니다. Kyverno 응답 불가는 webhook 설정은 그대로 두고 Kyverno Service의 selector를 바꿔 엔드포인트를 비우는 식으로 만들었습니다.</p>
+<figure class="fig">
+<!-- bdk:fig3.ko -->
+<!-- /bdk:fig3.ko -->
+</figure>
+<p class="cap"><b>그림 4.</b> Kyverno 장애 때 새 노드의 aws-node가 어떻게 되는지, 측정값</p>
+<div class="scroll"><table class="results">
+<thead><tr><th>상태</th><th>새 노드</th><th>Kyverno가 돌아온 뒤</th></tr></thead>
+<tbody>
+<tr><td>응답 불가 · failurePolicy Fail</td><td>aws-node가 Pending(2분 동안 배치 실패 15회), 노드는 <code>cni plugin not initialized</code>로 NotReady</td><td>4초 만에 배치, 20초 만에 노드 Ready, 값도 정상</td></tr>
+<tr><td>응답 불가 · failurePolicy Ignore</td><td>노드는 바로 Ready지만 aws-node에 annotation이 없어 기본값으로 뜸. Pod 3개에 IP 18개</td><td>90초 뒤에도 기본값 그대로. aws-node를 다시 띄울 때까지 유지</td></tr>
+<tr><td>Kyverno replica 0 (Fail)</td><td>Ignore와 같음. annotation 없음, IP 18개</td><td>aws-node를 다시 띄울 때까지 기본값 그대로</td></tr>
+</tbody>
+</table></div>
+<p class="cap"><b>표 8.</b> 테스트 4 · Kyverno 장애</p>
+[[SNIP:failurePolicy Fail일 때 aws-node 스케줄링 이벤트 (시각, Pod, 횟수, 메시지)]]
+2026-12-03T12:36:41Z  aws-node-g5s8w  15  running Bind plugin "DefaultBinder": Internal error occurred:
+  failed calling webhook "mpol.validate.kyverno.svc-fail-finegrained-aws-node-warm-ip":
+  failed to call webhook: Post "https://kyverno-svc.kyverno.svc:443/mpol/aws-node-warm-ip?timeout=10s":
+  no endpoints available for service ...
+[[/SNIP]]
+<p>replica를 0으로 내리면 Kyverno가 종료하면서 자기 resource webhook 설정을 지웁니다. 그래서 정책이 Fail이었는데도 binding이 정책 없이 진행됐습니다. 어느 경우든 aws-node가 아닌 Pod는 평소처럼 배치됐는데요, webhook의 <code>matchConditions</code>가 <code>kube-system</code>의 <code>aws-node-*</code> binding만 Kyverno로 보내기 때문입니다.</p>
+<p>그래서 Fail로 쓴다면 Kyverno를 고가용성으로 운영해야 합니다. 작은 노드로 대신 채우는 동안에는 노드가 계속 뜨거든요. Ignore로 쓰거나, Kyverno가 내려가는 경우까지 대비하려면 annotation 없는 aws-node Pod를 찾아 다시 띄우는 감시를 따로 두는 게 좋습니다.</p>
+</div></section>
+
+<section class="sec" id="ko-t5"><header class="sec-head"><p class="eyebrow">07</p><h2>테스트 5 · 값 설정 실수</h2></header><div class="prose">
+<ul class="facts"><li><b>질문</b> 정책 값을 잘못 넣으면 어떻게 되나<br><b>조건과 절차</b> 기본값 없는 정책 + 표에 없는 m6i.xlarge 1대 → large 노드에 WARM 0 / MIN 0, 이어서 WARM 0 / MIN 3을 넣고 Pod 3 → 13개 → 값을 고침<br><b>잰 것</b> 노드가 잡은 IP와 ENI, IP를 못 받는 Pod, 값을 고친 뒤 모든 Pod가 뜰 때까지 걸린 시간</li></ul>
+<div class="scroll"><table class="results">
+<thead><tr><th>실수</th><th>결과</th></tr></thead>
+<tbody>
+<tr><td>표에 없는 크기(m6i.xlarge)의 노드가 뜸, 기본값 규칙 없음</td><td>annotation이 없어 env가 빈 문자열이 되고, ipamd는 기본값 <code>WARM_ENI_TARGET=1</code>로 동작. Pod 3개에 ENI 2장, IP 28개(서브넷 소비 30). 기본값 WARM 4 / MIN 6을 넣고 aws-node를 다시 띄우자 IP 7개가 됐지만 ENI 2장은 남음(서브넷 소비 9)</td></tr>
+<tr><td>WARM 0 / MIN 0</td><td><a href="https://github.com/aws/amazon-vpc-cni-k8s#warm_ip_target" target="_blank" rel="noopener">README</a> 설명대로 값이 없는 것으로 처리돼 기본값으로 돌아감. Pod 3개에 ENI 2장, IP 13개(서브넷 소비 15). 오히려 늘어남</td></tr>
+<tr><td>WARM 0 / MIN 3</td><td>Pod 3개일 때는 IP 3개로 정확. Pod를 13개로 늘리자 새 Pod 10개가 5분 넘게 IP를 못 받음(<code>DataStore has no available IP/Prefix addresses</code>). WARM 1 / MIN 3으로 바꾸고 aws-node를 다시 띄우자 80초 만에 13개 모두 Running</td></tr>
+</tbody>
+</table></div>
+<p class="cap"><b>표 9.</b> 테스트 5 · 값 설정 실수</p>
+<p>WARM 0 / MIN 3은 테스트 3에서 본 ipamd의 계산 방식 때문에 생기는 결과입니다. WARM이 0이면 예비 IP가 생기지 않고 기다리는 Pod도 세지 않으니, 노드가 잡는 IP가 MIN 위로 늘어나지 않거든요. WARM은 1 이상으로 두고, 표에 없는 크기를 받을 기본값을 정책에 꼭 넣어 두세요. 명시적인 0과 값 없음을 구분하는 수정은 <a href="https://github.com/aws/amazon-vpc-cni-k8s/pull/3979" target="_blank" rel="noopener">PR #3979</a>로 열려 있습니다(2026년 12월 3일 기준 미반영).</p>
+</div></section>
+
+<section class="sec" id="ko-t6"><header class="sec-head"><p class="eyebrow">08</p><h2>테스트 6 · 값 변경과 업그레이드</h2></header><div class="prose">
+<ul class="facts"><li><b>질문</b> 값을 바꾸거나 aws-node를 업그레이드해도 값이 남나<br><b>조건과 절차</b> ping을 돌리며 작은 노드 값 WARM 1 → 2 → 1(MIN은 3 그대로) → v1.23.2에서 시작해 <code>kubectl apply</code>로, 이어서 <code>kubectl replace</code>로 v1.23.3 업그레이드 → 방법 1로 같은 방식<br><b>잰 것</b> 새 값이 반영되기까지 걸린 시간, ping 손실, 업그레이드 뒤 env와 affinity, 새 노드에 뜨는 aws-node</li></ul>
+<p>Pod 사이에 ping을 돌리면서 작은 노드 값을 WARM 1 / MIN 3에서 WARM 2 / MIN 3으로 바꿨다가 되돌렸고, 이어서 aws-node를 v1.23.2에서 v1.23.3으로 두 가지 방식으로 올려 봤습니다.</p>
+<div class="scroll"><table class="results">
+<thead><tr><th>변경</th><th>방법 1 · DaemonSet 분리</th><th>방법 2 · Kyverno 주입</th></tr></thead>
+<tbody>
+<tr><td>값 바꾸기</td><td>env를 바꾸면 DaemonSet이 스스로 rollout(9~17초). 20~30초 안에 새 값. ping 손실 0</td><td>aws-node를 다시 띄우기 전에는 그대로. <code>rollout restart</code>가 노드 10대에 48초, 끝난 뒤 30초 안에 새 값. 같은 노드, 다른 노드 모두 ping 750개 중 손실 0</td></tr>
+<tr><td><code>kubectl apply -f aws-k8s-cni.yaml</code>로 업그레이드</td><td>원래 aws-node의 크기 제외 affinity가 지워짐. 원래 aws-node가 모든 노드에 뜨려다 hostPort 충돌로 Pending, 복사본은 v1.23.2 그대로, 새 노드에는 기본값 aws-node가 먼저 뜸</td><td>이미지만 바뀜. downward API env는 upstream 매니페스트와 last-applied annotation 어디에도 없어서 그대로 남음</td></tr>
+<tr><td>매니페스트 통째로 덮어쓰기(<code>kubectl replace -f</code>)로 업그레이드</td><td>테스트 안 함</td><td>downward API env가 사라져 모든 노드가 기본값으로 돌아감. 노드 9대의 서브넷 소비 50 → 220개</td></tr>
+<tr><td>값을 줄인 뒤</td><td colspan="2">IP는 반납하지만 이미 붙은 ENI는 primary IP와 함께 남을 수 있음. 위에서 env를 되돌린 뒤 전체가 잡은 IP는 41개, 서브넷 소비는 55개</td></tr>
+</tbody>
+</table></div>
+<p class="cap"><b>표 10.</b> 테스트 6 · 값 변경과 업그레이드</p>
+<p>방법 1에서 affinity가 지워진 건 <code>nodeSelectorTerms</code>가 atomic 리스트라서, <code>kubectl apply</code>가 upstream 매니페스트의 값으로 통째로 바꾸기 때문입니다. 방법 1을 쓴다면 업그레이드용 매니페스트에 affinity를, 방법 2를 쓴다면 downward API env 두 개를 꼭 넣어 두세요.</p>
+</div></section>
+
+<section class="sec" id="ko-s4"><header class="sec-head"><p class="eyebrow">09</p><h2>재현 설정</h2></header><div class="prose">
+<p>aws-node는 고정 값 대신 Pod annotation에서 값을 읽게 바꿉니다.</p>
+[[SNIP:yaml (aws-node 컨테이너 env)]]
+- name: WARM_IP_TARGET
+  valueFrom:
+    fieldRef:
+      fieldPath: metadata.annotations['aws-vpc-cni/warm-ip-target']
+- name: MINIMUM_IP_TARGET
+  valueFrom:
+    fieldRef:
+      fieldPath: metadata.annotations['aws-vpc-cni/minimum-ip-target']
+[[/SNIP]]
+<p>이번 테스트에서 Kyverno v1.20.0은 예전 <code>kyverno.io/v1</code> <code>ClusterPolicy</code> 생성을 거부해서("Kyverno v1.20 removed execution of legacy kyverno.io policy types and no longer accepts create or update requests for them"), 정책 두 개를 CEL 정책으로 썼습니다. 아래 값은 테스트 2에서 쓴 값(large WARM 1 / MIN 3, 그 밖의 크기 WARM 4 / MIN 6)이니 표는 쓰시는 크기에 맞게 바꾸세요.</p>
+[[SNIP:yaml]]
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata: { name: aws-node-size-gate }
+spec:
+  failurePolicy: Fail
+  validationActions: [Deny]
+  matchConstraints:
+    resourceRules:
+    - { apiGroups: [""], apiVersions: [v1], operations: [CREATE], resources: [pods/binding] }
+  matchConditions:
+  - name: aws-node-binding
+    expression: request.namespace == 'kube-system' && object.metadata.name.startsWith('aws-node-')
+  variables:
+  - { name: node, expression: 'resource.Get("v1", "nodes", "", object.target.name)' }
+  - { name: size, expression: "variables.node.metadata.?labels[?'karpenter.k8s.aws/instance-size'].orValue('')" }
+  - { name: nodegroup, expression: "variables.node.metadata.?labels[?'eks.amazonaws.com/nodegroup'].orValue('')" }
+  - { name: table, expression: '{"large": ["1", "3"], "4xlarge": ["4", "6"]}' }
+  - { name: v, expression: 'variables.table[?variables.size].orValue(["4", "6"])' }
+  validations:
+  - expression: variables.size != '' || variables.nodegroup != ''
+    messageExpression: "'node ' + object.target.name + ' has no instance-size label yet'"
+  - expression: >-
+      variables.size == '' || (
+      object.metadata.?annotations[?'aws-vpc-cni/warm-ip-target'].orValue('') == variables.v[0] &&
+      object.metadata.?annotations[?'aws-vpc-cni/minimum-ip-target'].orValue('') == variables.v[1])
+    messageExpression: "'values on the binding do not match size ' + variables.size + ' of node ' + object.target.name"
+---
+apiVersion: policies.kyverno.io/v1
+kind: MutatingPolicy
+metadata: { name: aws-node-warm-ip }
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+    - { apiGroups: [""], apiVersions: [v1], operations: [CREATE], resources: [pods/binding] }
+  matchConditions:
+  - name: aws-node-binding
+    expression: request.namespace == 'kube-system' && object.metadata.name.startsWith('aws-node-')
+  variables:
+  - { name: node, expression: 'resource.Get("v1", "nodes", "", object.target.name)' }
+  - { name: size, expression: "variables.node.metadata.?labels[?'karpenter.k8s.aws/instance-size'].orValue('')" }
+  - { name: table, expression: '{"large": ["1", "3"], "4xlarge": ["4", "6"]}' }
+  - { name: v, expression: 'variables.table[?variables.size].orValue(["4", "6"])' }
+  mutations:
+  - patchType: ApplyConfiguration
+    applyConfiguration:
+      expression: >-
+        Object{metadata: Object.metadata{annotations: {
+          "aws-vpc-cni/warm-ip-target": variables.v[0],
+          "aws-vpc-cni/minimum-ip-target": variables.v[1]}}}
+[[/SNIP]]
+<p>관리형 노드 그룹 노드에는 Karpenter 크기 label이 없어서, gate는 <code>eks.amazonaws.com/nodegroup</code> label로 통과시킵니다. <code>orValue(["4", "6"])</code>가 표에 없는 크기의 기본값입니다. gate도 같은 표를 가지고 있어야 두 번째 규칙으로 값이 노드 크기와 맞지 않는 binding을 막을 수 있으니, 두 표를 항상 같이 고치세요.</p>
+<p>정책이 <code>resource.Get()</code>으로 Node를 읽는데, Kyverno 기본 설치에는 그 권한이 없습니다. failurePolicy Fail 상태에서 aws-node binding이 전부 거부되다가, 아래 ClusterRole을 넣고 나서야 풀렸습니다.</p>
+[[SNIP:yaml]]
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kyverno:admission-controller:read-nodes
+  labels:
+    rbac.kyverno.io/aggregate-to-admission-controller: "true"
+rules:
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["get", "list", "watch"]
+[[/SNIP]]
+<p>정책의 값을 바꾼 뒤에는 <code>kubectl rollout restart ds/aws-node -n kube-system</code>으로 aws-node를 다시 띄웁니다.</p>
+</div></section>
+
+<section class="sec" id="ko-s5"><header class="sec-head"><p class="eyebrow">10</p><h2>적용 전에 확인할 것</h2></header><div class="prose">
+<ul>
+<li><b>얼마나 줄어드는지.</b> 지금 쓰는 값과 작은 노드에 뜨는 일반 Pod(SGPP가 아닌 Pod) 수로 <code>max(MIN, Pod 수 + WARM)</code>을 먼저 계산해 보세요. 작은 노드에 Pod가 이미 많이 뜬다면 warm 값을 바꿔도 차이가 크지 않습니다.</li>
+<li><b>작은 노드에서 Pod가 한꺼번에 얼마나 뜨는지.</b> 일반 Pod가 한꺼번에 뜨는 일이 드문 노드라면 WARM 1 / MIN 3이 맞고, 아니라면 WARM 2 / MIN 3이나 WARM 3 / MIN 3이 덜 줄이는 대신 빨리 뜨는 절충입니다(테스트 3 · Pod 시작 지연).</li>
+<li><b>0은 쓰지 않기.</b> <a href="https://github.com/aws/amazon-vpc-cni-k8s/pull/3979" target="_blank" rel="noopener">PR #3979</a>가 반영돼 릴리스될 때까지 WARM은 1 이상으로 둡니다(테스트 5 · 값 설정 실수).</li>
+<li><b>모든 크기에 기본값.</b> Karpenter가 띄울 수 있는 크기는 모두 표에 있거나 기본값으로 받아야 합니다.</li>
+<li><b>장애 시 동작.</b> Fail이면 새 노드가 Kyverno를 기다리니 고가용성으로 운영하고, Ignore라면, 그리고 Kyverno가 내려가는 경우에는 어느 쪽이든 annotation 없는 aws-node Pod를 감시합니다(테스트 4 · Kyverno 장애).</li>
+<li><b>aws-node 업그레이드 방식.</b> 파이프라인이 매니페스트를 통째로 렌더링해서 덮어쓴다면, 그 매니페스트에 downward API env를 먼저 넣어 두세요(테스트 6 · 값 변경과 업그레이드).</li>
+<li><b>좁은 정책 범위.</b> 정책은 <code>kube-system</code>의 <code>aws-node-*</code> binding에만 걸어 두세요. 그래야 정책 장애가 다른 Pod 배치를 막지 않습니다.</li>
+</ul>
+</div></section>
+
+<section class="sec" id="ko-s6"><header class="sec-head"><p class="eyebrow">11</p><h2>테스트하지 않은 것</h2></header><div class="prose">
+<p>클러스터 하나, 리전 하나, 한 번에 최대 14대 노드로 테스트했습니다. 아래는 확인하지 않았습니다.</p>
+<ul>
+<li>24xlarge 같은 아주 큰 인스턴스. m6i.4xlarge와 m6i.large로 크기 비율만 살렸습니다.</li>
+<li>EKS add-on으로 설치한 VPC CNI(<a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630#issuecomment-4461368990" target="_blank" rel="noopener">#3630 코멘트</a>가 쓰는 <code>extraEnv</code> 방식), 또는 Helm chart로 설치하고 업그레이드하는 경우. add-on 업데이트 때 downward API env가 남는지는 모릅니다.</li>
+<li>prefix delegation(<code>ENABLE_PREFIX_DELEGATION</code>), custom networking(<code>ENIConfig</code>), IPv6 클러스터</li>
+<li>OPA Gatekeeper나 직접 만든 webhook 같은 다른 admission 엔진. binding과 annotation 흐름은 Kubernetes 동작이지만, 테스트 4의 장애 동작은 Kyverno의 동작입니다.</li>
+<li>정책을 바꾸는 동안 Karpenter consolidation이나 drift로 노드가 교체되는 경우</li>
+</ul>
+</div></section>
+
+<section class="sec" id="ko-code"><header class="sec-head"><h2>테스트 코드</h2></header><div class="prose">
+<p>Terraform 구성, Kubernetes 매니페스트, 스크립트는 블로그 저장소의 <a href="https://github.com/blackdog0403/blackdog0403.github.io/tree/master/demos/vpc-cni-warmip-kyverno" target="_blank" rel="noopener">demos/vpc-cni-warmip-kyverno</a>에 있습니다. README에 스크립트 출력과 위 테스트의 대응표가 있구요, 2026년 12월 4일(UTC)에 README 순서대로 모든 스크립트를 테스트 클러스터에서 다시 돌렸고, 그때 찾은 문제는 고쳐 두었습니다. 비용이 나가는 리소스(EKS control plane, NAT gateway, t3.large 노드, 테스트 중에는 m6i 노드)를 만드니까, 다 쓰고 나면 ENI가 남지 않게 테스트 Pod와 네임스페이스부터 지운 뒤 <code>terraform destroy</code>를 실행하세요.</p>
+</div></section>
+
+<section class="sec" id="ko-refs"><header class="sec-head"><h2>참고 자료</h2></header><div class="prose">
+<ol class="refs">
+<li><a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630" target="_blank" rel="noopener">aws/amazon-vpc-cni-k8s #3630: 노드별 WARM_IP_TARGET 요청</a></li>
+<li><a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630#issuecomment-4461368990" target="_blank" rel="noopener">aws/amazon-vpc-cni-k8s #3630 코멘트: Kyverno 우회 방법(2026년 5월 15일)</a></li>
+<li><a href="https://github.com/aws/amazon-vpc-cni-k8s#warm_ip_target" target="_blank" rel="noopener">Amazon VPC CNI: WARM_IP_TARGET, MINIMUM_IP_TARGET</a></li>
+<li><a href="https://github.com/aws/amazon-vpc-cni-k8s/blob/v1.23.3/pkg/ipamd/ipamd.go" target="_blank" rel="noopener">Amazon VPC CNI v1.23.3 ipamd 소스</a></li>
+<li><a href="https://github.com/aws/amazon-vpc-cni-k8s/pull/3979" target="_blank" rel="noopener">aws/amazon-vpc-cni-k8s PR #3979: 값 0 처리</a></li>
+<li><a href="https://docs.aws.amazon.com/eks/latest/userguide/security-groups-for-pods.html" target="_blank" rel="noopener">Amazon EKS: Assign security groups to individual Pods</a></li>
+<li><a href="https://github.com/aws/amazon-vpc-resource-controller-k8s/blob/master/docs/sgp/sgp_config_options.md" target="_blank" rel="noopener">VPC Resource Controller: SGP 설정 옵션(branch ENI cooldown)</a></li>
+<li><a href="https://github.com/kubernetes/autoscaler/blob/master/cluster-autoscaler/cloudprovider/aws/README.md#using-mixed-instances-policies-and-spot-instances" target="_blank" rel="noopener">Cluster Autoscaler on AWS: mixed instances policies</a></li>
+<li><a href="https://karpenter.sh/docs/concepts/scheduling/#labels" target="_blank" rel="noopener">Karpenter: well-known labels</a></li>
+<li><a href="https://kyverno.io/docs/policy-types/mutating-policy/" target="_blank" rel="noopener">Kyverno: MutatingPolicy</a></li>
+<li><a href="https://kyverno.io/docs/policy-types/validating-policy/" target="_blank" rel="noopener">Kyverno: ValidatingPolicy</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/downward-api/" target="_blank" rel="noopener">Kubernetes: Downward API</a></li>
+</ol>
+</div></section>

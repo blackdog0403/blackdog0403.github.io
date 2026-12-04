@@ -33,7 +33,7 @@ For a new post, copy `build_tgw_sgref.py`, keep `kit.py` shared, add the same ma
 - `kit.py`: the kit. It provides primitives (`t`, `rect`, `group`, `path`, `attach`, `num`, `tag`, `mark`, `legend_*`), `svg()` for one figure, `css()`, `sprite()` and `LANG_SCRIPT`.
 - `build_tgw_sgref.py`: the figures for the TGW post.
 - `build_istio_in_one_hour.py`: the twelve figures for the Istio post (`assets/reports/istio-in-one-hour.html`, fragments in `out/istio-in-one-hour/`). Each figure function also returns the caption the report prints under it.
-- `build_vpc_cni_warmip.py`: the figures for the per-instance-size node IP cache (VPC CNI warm IP) with Kyverno post. Until its report exists it only writes the fragments and one light-mode preview page per figure and language (`preview-figN.LANG.html`) to `out/vpc-cni-warmip-kyverno/`.
+- `build_vpc_cni_warmip.py`: the figures for the per-instance-size node IP cache (VPC CNI warm IP) with Kyverno post, including the test order figure (`fig4`, shown as Figure 2 in the report). It also writes one light-mode preview page per figure and language (`preview-figN.LANG.html`) to `out/vpc-cni-warmip-kyverno/`. That report's text is generated too: `python3 tools/reports/vpc-cni-warmip-kyverno/assemble.py` rebuilds the report and then runs this builder (see `tools/reports/README.md`).
 - `icons/`: icon files, unchanged copies of the originals. The Kubernetes icons are the labeled SVGs from the [Kubernetes community icon set](https://github.com/kubernetes/community/tree/master/icons) (CC BY 4.0).
 
 ## Conventions
