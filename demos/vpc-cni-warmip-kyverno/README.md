@@ -17,13 +17,16 @@ size:
   `karpenter.k8s.aws/instance-size` label and puts the size's values on the
   Binding; the API server copies Binding annotations onto the Pod. A Kyverno
   `ValidatingPolicy` denies the binding while a Karpenter node has no size
-  label yet.
+  label yet, or when the values on the Binding don't match the node's size
+  (validation runs after mutation, so it sees the annotations the mutation
+  added; this catches the case where the two policies read the Node on either
+  side of the label update).
 
 ## What each test checks
 
 | Test | What it checks |
 |------|----------------|
-| Test 1 · Per-size injection | Each new node's `aws-node` gets its size's values, with method 1 (DaemonSet per size) and method 2 (Kyverno). About 20 new Karpenter nodes in total. With method 2, how often the gate denies the binding because it came before the size label. |
+| Test 1 · Per-size injection | Each new node's `aws-node` gets its size's values, with method 1 (DaemonSet per size) and method 2 (Kyverno). About 20 new Karpenter nodes in total. With method 2, how often the gate denies the binding because it came before the size label, or because the added values did not match the size. |
 | Test 2 · IP saving on small nodes | The DR fallback fleet (`m6i.4xlarge` x1 plus `m6i.large` x8, 3 regular Pods per node): IP pool and subnet use per node and in total with one value for all sizes (4/6) and with 1/3 on the small nodes. |
 | Test 3 · Pod start latency | The cost of fewer spare IPs: regular Pods 3 -> 13 at once on one large node with WARM/MIN 4/6, 3/3, 2/3 and 1/3; SGPP Pods 0 -> 9 with 1/3 and 4/6, with and without waiting out the branch ENI cooldown. |
 | Test 4 · Kyverno failure | A new node while Kyverno is down: admission controller at 0 replicas, and Kyverno unreachable with `failurePolicy` `Fail` and `Ignore`. Whether other Pods are affected and what happens after Kyverno is back. |
@@ -42,7 +45,7 @@ write `results/<label>.txt` and print it with a `### <label>` heading.
 | Test | Script | What it prints / writes |
 |------|--------|-------------------------|
 | Test 1 · Per-size injection | `to-method2.sh` | `== Test 1 · Per-size injection: switch to method 2 (Kyverno, large 1 3)` |
-| Test 1 · Per-size injection | `dr-fleet.sh B`, `dr-fleet.sh C` | `== Test 1 · Per-size injection (method 2, values B: large 4 6, other sizes 4/6)`, then `### dr-join-B` (or `-C`): seconds to size label, aws-node bound, Running, Ready, and `gate denials` per new node |
+| Test 1 · Per-size injection | `dr-fleet.sh B`, `dr-fleet.sh C` | `== Test 1 · Per-size injection (method 2, values B: large 4 6, other sizes 4/6)`, then `### dr-join-B` (or `-C`): seconds to size label, aws-node bound, Running, Ready, and `gate: no label` / `gate: mismatch` denials per new node (a NodeClaim that failed to launch, for example on `InsufficientInstanceCapacity`, shows as `launch failed, replaced`) |
 | Test 1 · Per-size injection | `to-method1.sh` | `== Test 1 · Per-size injection: switch to method 1 (DaemonSet per size)` |
 | Test 1 · Per-size injection | `newnode.sh` (uses `dswatch.py`) | `== Test 1 · Per-size injection: new node method1-newnode-9 (large anchors -> 9)`, then `### method1-newnode-9`: which `aws-node*` Pods landed on the node over time |
 | Test 2 · IP saving on small nodes | `dr-fleet.sh B`, `dr-fleet.sh C` (uses `wm.sh`, `measure.py`) | `== Test 2 · IP saving on small nodes (values B: large 4 6)`, then `### dr-B` (or `dr-C`): per-node table, `fleet totals`, `converged: yes` |
@@ -257,6 +260,19 @@ the SSM port-forwarding session can stay open while every new connection fails
 ("Connection to destination port failed"). Stop `tunnel.sh` with Ctrl-C and
 start it again. The same applies when the session ends on the Session Manager
 idle timeout.
+
+**A new node got the default values although the policy has its size.** In
+a rerun, 1 of 8 new `m6i.large` nodes got 4/6 instead of 1/3 with no gate
+denial: the mutation and the gate read the Node at different moments.
+`k8s/policy.py` now also checks in the gate that the annotations match the
+size, so such a binding is denied and retried. To check the rule, apply the
+gate with `LARGE="1 3"` and the mutation with `LARGE="2 3"`: the binding is
+denied with "values on the binding do not match size large" until both agree.
+
+**`dr-fleet.sh` or `newnode.sh` waits longer than usual.** Karpenter can get
+`InsufficientInstanceCapacity` for one instance type and launch a replacement
+NodeClaim a few minutes later. `nodewatch.py` waits 60 s without a change
+before it finishes, and lists the failed NodeClaims.
 
 **A script was killed before it could restore.** If `kyverno-failure.sh` is
 stopped with `kill -9`, put Kyverno back by hand:

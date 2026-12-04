@@ -22,7 +22,7 @@ set -Eeuo pipefail
 cd "$(dirname "$0")"
 K="kubectl --context warmip-tunnel"
 KN="$K -n kyverno"
-E=results
+E=${RESULTS:-results}
 mkdir -p "$E"
 CASE=${1:-}
 case $CASE in

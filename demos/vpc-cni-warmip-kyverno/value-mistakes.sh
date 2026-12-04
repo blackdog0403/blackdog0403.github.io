@@ -68,7 +68,7 @@ zero)
     [[ $running == 13 ]] && break
     sleep 2
   done
-  echo "running=$running after $(( $(date +%s) - T0 ))s" | tee -a results/value-mistakes-W0M3-burst.txt
+  echo "running=$running after $(( $(date +%s) - T0 ))s" | tee -a "${RESULTS:-results}/value-mistakes-W0M3-burst.txt"
   [[ $running == 13 ]] || { echo "not all 13 Pods Running after the restore" >&2; exit 1; }
   k8s/pods.sh "$N" 3 >/dev/null
   ;;

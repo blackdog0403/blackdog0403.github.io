@@ -15,7 +15,8 @@ KARPENTER_VERSION=${KARPENTER_VERSION:-1.15.3}
 KYVERNO_CHART_VERSION=${KYVERNO_CHART_VERSION:-3.10.0} # Kyverno v1.20.0
 K="kubectl --context warmip-tunnel"
 CLUSTER=$(terraform output -raw cluster_name)
-mkdir -p results
+E=${RESULTS:-results}
+mkdir -p "$E"
 
 {
   echo "# bootstrap state $(date -u +%FT%TZ)"
@@ -23,7 +24,7 @@ mkdir -p results
   aws eks list-addons ${AWS_PROFILE:+--profile "$AWS_PROFILE"} --region "$REGION" --cluster-name "$CLUSTER" --output json
   echo "## aws-node DaemonSet"; $K -n kube-system get ds aws-node -o jsonpath='{.metadata.labels}{"\n"}{.spec.template.spec.containers[*].image}{"\n"}'
   echo "## nodes"; $K get nodes -L node.kubernetes.io/instance-type,eks.amazonaws.com/nodegroup
-} 2>&1 | tee results/00-bootstrap-state.txt
+} 2>&1 | tee "$E/00-bootstrap-state.txt"
 
 # The upstream manifest points at the us-west-2 registry; use this Region's.
 MANIFEST=k8s/aws-k8s-cni-$CNI_VERSION.yaml
@@ -51,4 +52,4 @@ k8s/anchors.sh large 2
 k8s/anchors.sh 4xlarge 1
 $K -n default rollout status deploy/anchor-large --timeout=600s
 $K -n default rollout status deploy/anchor-4xlarge --timeout=600s
-$K get nodes -L karpenter.k8s.aws/instance-size,node.kubernetes.io/instance-type | tee -a results/00-bootstrap-state.txt
+$K get nodes -L karpenter.k8s.aws/instance-size,node.kubernetes.io/instance-type | tee -a "$E/00-bootstrap-state.txt"

@@ -21,7 +21,11 @@ $K -n kube-system set env ds/aws-node -c aws-node ENABLE_POD_ENI=true >/dev/null
 $K -n kube-system rollout status ds/aws-node --timeout=400s | tail -1
 n=
 for _ in $(seq 60); do
-  n=$($K get nodes -l node.kubernetes.io/instance-type=m6i.large,vpc.amazonaws.com/has-trunk-attached=true --no-headers 2>/dev/null | wc -l | tr -d ' ')
+  # The VPC Resource Controller advertises vpc.amazonaws.com/pod-eni once the
+  # trunk ENI is attached (the has-trunk-attached label is not always set).
+  n=$($K get nodes -l node.kubernetes.io/instance-type=m6i.large \
+    -o jsonpath='{range .items[*]}{.status.allocatable.vpc\.amazonaws\.com/pod-eni}{"\n"}{end}' 2>/dev/null \
+    | awk '$1 > 0' | wc -l | tr -d ' ')
   [[ $n == "$WANT" ]] && break
   sleep 5
 done

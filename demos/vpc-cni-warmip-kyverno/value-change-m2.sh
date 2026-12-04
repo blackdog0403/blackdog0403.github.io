@@ -8,7 +8,7 @@
 set -Eeuo pipefail
 cd "$(dirname "$0")"
 K="kubectl --context warmip-tunnel"
-E=results
+E=${RESULTS:-results}
 mkdir -p "$E"
 $K get mutatingpolicy aws-node-warm-ip >/dev/null \
   || { echo "method 2 is not in place; run ./to-method2.sh first" >&2; exit 1; }

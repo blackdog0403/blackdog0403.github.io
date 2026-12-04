@@ -8,7 +8,7 @@
 set -Eeuo pipefail
 cd "$(dirname "$0")"
 K="kubectl --context warmip-tunnel"
-E=results
+E=${RESULTS:-results}
 mkdir -p "$E"
 nodes() { $K get nodes -l node.kubernetes.io/instance-type=m6i.large -o jsonpath='{.items[*].metadata.name}'; }
 case ${1:-} in

@@ -12,7 +12,7 @@ start has a Ready node with a Running aws-node Pod (or max-seconds, default
   aws-node    an aws-node Pod is bound to the node (spec.nodeName set)
   running     that aws-node Pod is Running
   ready       Node Ready=True
-Also counts gate denials (FailedScheduling events from the Kyverno size gate)
+Also counts gate denials (FailedScheduling events from the Kyverno size gate), split by reason
 per aws-node Pod and writes results/<label>.txt.
 """
 import json, os, subprocess, sys, time
@@ -35,7 +35,7 @@ def main():
     if len(sys.argv) < 2:
         raise SystemExit("usage: nodewatch.py <label> [max-seconds]")
     label, mx = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 600
-    start, seen = time.time(), {}
+    start, seen, done_since = time.time(), {}, None
     while True:
         now = time.time()
         claims = [c for c in kj("get", "nodeclaims", "-l", "karpenter.sh/nodepool=mixed")["items"]
@@ -43,10 +43,17 @@ def main():
         nodes = {n["metadata"]["name"]: n for n in kj("get", "nodes")["items"]}
         pods = [p for p in kj("-n", "kube-system", "get", "pods", "-l", "k8s-app=aws-node")["items"]]
         done = bool(claims)
+        live = {c["metadata"]["name"] for c in claims}
+        for cn, s in seen.items():
+            # a NodeClaim that went away before its node was Ready (for example
+            # InsufficientInstanceCapacity); Karpenter creates a replacement
+            if cn not in live and "ready" not in s:
+                s.setdefault("gone", now)
         for c in claims:
             cn = c["metadata"]["name"]
-            s = seen.setdefault(cn, {"created": ts(c["metadata"]["creationTimestamp"]),
-                                     "type": c["metadata"].get("labels", {}).get("node.kubernetes.io/instance-type", "?")})
+            s = seen.setdefault(cn, {"created": ts(c["metadata"]["creationTimestamp"]), "type": "?"})
+            # Karpenter sets the instance-type label after it picks the type
+            s["type"] = c["metadata"].get("labels", {}).get("node.kubernetes.io/instance-type", s["type"])
             node = nodes.get(c.get("status", {}).get("nodeName", ""))
             if not node:
                 done = False
@@ -71,26 +78,36 @@ def main():
                 done = False
             if "running" not in s:
                 done = False
-        if done or now - start > mx:
+        # Karpenter can replace a failed NodeClaim a while later, so wait for
+        # 60 s without a change before calling it done
+        done_since = (done_since or now) if done else None
+        if (done_since and now - done_since >= 60) or now - start > mx:
             break
         time.sleep(2)
     ev = kj("-n", "kube-system", "get", "events", "--field-selector", "reason=FailedScheduling")["items"]
-    deny = {}
+    deny, mismatch = {}, {}
     for e in ev:
-        if "aws-node-size-gate" in e.get("message", ""):
+        m = e.get("message", "")
+        if "aws-node-size-gate" in m:
             n = e["involvedObject"]["name"]
-            deny[n] = deny.get(n, 0) + e.get("count", 1)
+            d = mismatch if "do not match size" in m else deny
+            d[n] = d.get(n, 0) + e.get("count", 1)
     steps = ["node", "size label", "untainted", "aws-node", "running", "ready"]
-    hdr = ["NodeClaim", "type", "node"] + [f"{x}(s)" for x in steps] + ["gate denials", "annotation"]
+    hdr = ["NodeClaim", "type", "node"] + [f"{x}(s)" for x in steps] + ["gate: no label", "gate: mismatch", "annotation"]
     rows = []
     for cn, s in sorted(seen.items(), key=lambda kv: kv[1]["created"]):
+        if "gone" in s:
+            rows.append([cn, s["type"], "launch failed, replaced"] + ["-"] * len(steps) + ["-", "-", "-"])
+            continue
         rows.append([cn, s["type"], s.get("node_name", "-").split(".")[0]]
                     + [f"{s[x] - s['created']:.0f}" if x in s else "-" for x in steps]
-                    + [str(deny.get(s.get("pod", ""), 0)), json.dumps(s.get("annotations", {}))])
+                    + [str(deny.get(s.get("pod", ""), 0)), str(mismatch.get(s.get("pod", ""), 0)),
+                       json.dumps(s.get("annotations", {}))])
     table = "\n".join("| " + " | ".join(r) + " |" for r in [hdr, ["---"] * len(hdr)] + rows)
     text = (f"### {label}  ({time.strftime('%H:%M:%S UTC', time.gmtime())})\n\n"
             "Seconds are from NodeClaim creation. aws-node = when the aws-node Pod was bound to the node; "
-            "gate denials = how often the Kyverno gate denied the binding because the node had no size label yet.\n\n"
+            "gate: no label / gate: mismatch = how often the Kyverno gate denied the binding because the node had no "
+            "size label yet, or because the values the MutatingPolicy added did not match the node's size.\n\n"
             + table + "\n")
     os.makedirs(RESULTS, exist_ok=True)
     with open(os.path.join(RESULTS, f"{label}.txt"), "w") as f:

@@ -5,7 +5,8 @@ Kyverno v1.20 no longer accepts kyverno.io/v1 ClusterPolicy, so this writes
 the CEL policy types (policies.kyverno.io/v1):
   ValidatingPolicy aws-node-size-gate   deny an aws-node binding to a node that
                                         has neither a Karpenter size label nor
-                                        an MNG nodegroup label (yet)
+                                        an MNG nodegroup label (yet), or whose
+                                        annotations don't match the node's size
   MutatingPolicy   aws-node-warm-ip     put warm/minimum annotations on the
                                         Binding; the API server copies Binding
                                         annotations onto the Pod, and the
@@ -38,6 +39,11 @@ table = {}
 for size, var, dflt in [("large", "LARGE", "1 3"), ("4xlarge", "XL4", "4 6")]:
     table[size] = env.get(var, dflt).split()
 default = env.get("DEFAULT", "4 6")
+values = "{" + ", ".join(f"{json.dumps(k)}: {json.dumps(v)}" for k, v in table.items()) + "}"
+TABLE_VAR = {"name": "table", "expression": values}
+# DEFAULT=none: no annotation at all for sizes outside the table
+V_VAR = {"name": "v", "expression": "variables.table[?variables.size].orValue(" +
+         ("['', '']" if default == "none" else json.dumps(default.split())) + ")"}
 
 docs = []
 if env.get("GATE") != "off":
@@ -50,27 +56,30 @@ if env.get("GATE") != "off":
             "evaluation": {"background": {"enabled": False}},
             "matchConstraints": MATCH,
             "matchConditions": IS_AWS_NODE,
-            "variables": NODE_VARS,
+            "variables": NODE_VARS + [TABLE_VAR, V_VAR],
             "validations": [{
                 "expression": "variables.size != '' || variables.nodegroup != ''",
                 "messageExpression": "'node ' + object.target.name + ' has no instance-size label yet'",
+            }, {
+                # Validating admission runs after mutating admission, so this sees the
+                # annotations the MutatingPolicy put on the Binding. If the two policies
+                # read the Node at different moments (the size label arrived in between),
+                # the values don't match the size and the binding is retried.
+                "expression": "variables.size == '' || ("
+                              "object.metadata.?annotations[?'aws-vpc-cni/warm-ip-target'].orValue('') == variables.v[0] && "
+                              "object.metadata.?annotations[?'aws-vpc-cni/minimum-ip-target'].orValue('') == variables.v[1])",
+                "messageExpression": "'values on the binding do not match size ' + variables.size + ' of node ' + object.target.name",
             }],
         },
     })
 
-values = "{" + ", ".join(f"{json.dumps(k)}: {json.dumps(v)}" for k, v in table.items()) + "}"
-mvars = NODE_VARS + [{"name": "table", "expression": values}]
+mvars = NODE_VARS + [TABLE_VAR, V_VAR]
 conditions = list(IS_AWS_NODE)
 patch = ('Object{metadata: Object.metadata{annotations: {'
          '"aws-vpc-cni/warm-ip-target": variables.v[0], '
          '"aws-vpc-cni/minimum-ip-target": variables.v[1]}}}')
 if default == "none":
-    # no annotation at all for sizes outside the table
-    mvars.append({"name": "v", "expression": "variables.table[?variables.size].orValue(['', ''])"})
     patch = f"variables.size in variables.table ? {patch} : Object{{}}"
-else:
-    mvars.append({"name": "v", "expression":
-                  f"variables.table[?variables.size].orValue({json.dumps(default.split())})"})
 
 docs.append({
     "apiVersion": "policies.kyverno.io/v1", "kind": "MutatingPolicy",
