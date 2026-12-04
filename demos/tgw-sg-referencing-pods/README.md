@@ -4,6 +4,32 @@ Test code for the post [Transit Gateway security group referencing works with se
 
 The question: can a security group rule in VPC B use an EKS Pod security group from VPC A as its source, when the two VPCs are connected by a Transit Gateway (TGW) with security group referencing turned on?
 
+## Quick start
+
+All commands run from this folder. Each step is explained in [Steps](#steps).
+
+```bash
+export AWS_PROFILE=<your profile> AWS_REGION=ap-northeast-2
+export TF_VAR_region=$AWS_REGION
+
+terraform init && terraform apply                       # 1. create (about 15 min)
+./tunnel.sh                                             # 2. in a second terminal, leave it running
+./run-tests.sh                                          # 3. tests 1-3
+terraform apply -var fallback_mode=true && ./run-test4.sh  # 4. test 4
+terraform apply -var nfw_enabled=true && ./run-test-nfw.sh # 5. NFW test
+terraform destroy                                       # clean up (stop tunnel.sh first)
+```
+
+## Read this first
+
+- **It costs money while it runs.** The EKS control plane, NAT gateway, TGW attachments, two instances and CloudWatch Logs are billed while they exist, and so is the Network Firewall endpoint after step 5. Run `terraform destroy` as soon as you are done.
+- **Run the steps in order, one at a time.** Each step changes the shared environment. Don't run two scripts at the same time.
+- **Use one test option per apply.** Step 4 sets `fallback_mode=true`. Step 5 sets `nfw_enabled=true`, which also turns `fallback_mode` back to `false`. Never set both in the same apply.
+- **The scripts change AWS resources for a short time and undo it on exit.** `run-tests.sh` turns referencing off on the VPC A attachment, and `run-test4.sh` adds a temporary `sg-db` rule. Stop a script with Ctrl-C if you need to, not with `kill -9`, or the change stays (see [If something goes wrong](#if-something-goes-wrong)).
+- **Keep `tunnel.sh` running** in its own terminal for steps 3 to 5. The scripts reach the private EKS API through it.
+- **Mask the result files before you share them.** Files in `results/` contain real resource IDs (ENI, security group and rule IDs).
+- **Region and Availability Zones:** the code uses zones `a` and `c` of the Region, `m5.large` for the node and `t4g.nano` for the target. Pick a Region that has all of them.
+
 ## The tests
 
 | Test (name in the post) | Script | What it changes | Expected result |
@@ -30,8 +56,6 @@ Each script saves its output, plus the VPC B Flow Logs for port 8080, to `result
 - Every resource is tagged `Project = tgw-sgref-test`.
 - Nothing is reachable from the internet. Instances have no public IP, and the internet gateway exists only for the NAT gateway. You reach the cluster through a Session Manager port forward on the node (`tunnel.sh`).
 
-**Cost**: the EKS control plane, NAT gateway, TGW attachments, two instances and CloudWatch Logs are billed while they exist, and so is the Network Firewall endpoint if you add it. Check current pricing for your Region, and destroy everything when you are done.
-
 ## Before you start
 
 You need:
@@ -49,11 +73,9 @@ export AWS_REGION=ap-northeast-2           # the scripts read this
 export TF_VAR_region=$AWS_REGION           # Terraform reads this
 ```
 
-The default Region is `ap-northeast-2`. The code uses Availability Zones `a` and `c` of the Region.
+The default Region is `ap-northeast-2`.
 
 ## Steps
-
-Run every command from this folder.
 
 ### 1. Create the environment
 
@@ -62,21 +84,27 @@ terraform init
 terraform apply
 ```
 
-This creates the setup for tests 1 to 3: strict mode, `EXTERNALSNAT=true`.
+- **Takes**: about 15 minutes. The EKS cluster takes most of it.
+- **Result**: the setup for tests 1 to 3, in strict mode with `EXTERNALSNAT=true`.
 
-### 2. Open the tunnel to the EKS API (separate terminal)
+### 2. Open the tunnel to the EKS API
+
+In a second terminal:
 
 ```bash
 ./tunnel.sh
 ```
 
-Leave it running. It adds a kubeconfig context `sgref-tunnel` that points to `https://127.0.0.1:8445`. Set `PORT` to use another port.
+Leave it running. It adds a kubeconfig context `sgref-tunnel` that points to `https://127.0.0.1:8445`. Set `PORT` to use another port. Check it with `kubectl --context sgref-tunnel get nodes`.
 
 ### 3. Run tests 1 to 3
 
 ```bash
 ./run-tests.sh
 ```
+
+- **Takes**: about 5 to 10 minutes, mostly waiting for the attachment change and the Flow Logs.
+- **Shows**: the Pod security group reference works across the TGW, and only because referencing is on.
 
 Expected output:
 
@@ -100,6 +128,9 @@ terraform apply -var fallback_mode=true
 ./run-test4.sh
 ```
 
+- **Takes**: under a minute for the apply, about 3 minutes for the script.
+- **Shows**: in this mode the traffic leaves with the node IP, so only a node security group rule allows it, and then it allows every Pod on the node.
+
 Expected output:
 
 ```text
@@ -119,6 +150,9 @@ terraform apply -var nfw_enabled=true
 ./run-test-nfw.sh
 ```
 
+- **Takes**: about 5 minutes for the apply (the firewall), about 3 minutes for the script.
+- **Shows**: with a Network Firewall endpoint inside VPC A on the path, the same `sg-pod` rule no longer allows the Pod.
+
 Expected output:
 
 ```text
@@ -126,7 +160,9 @@ Expected output:
 NFW test: FAIL (timeout)
 ```
 
-This apply also puts the VPC CNI back in strict mode, because `fallback_mode` returns to its default `false`. Don't set `fallback_mode` and `nfw_enabled` in the same apply. The script recreates the Pod, then also prints the firewall's own flow log entries for the target.
+The script recreates the Pod first, and at the end it also prints the firewall's own flow log entries for the target.
+
+To go back to the starting setup without the firewall, run `terraform apply` with no `-var`.
 
 ### Reading the results
 
@@ -135,10 +171,12 @@ Each probe prints one of `OK (HTTP 200)`, `FAIL (timeout)`, `FAIL (exec error)` 
 - **Pod IP**: the traffic left the Pod's branch ENI without SNAT (tests 1 to 3 and the NFW test).
 - **Node IP**: the traffic was SNATed to the node (test 4).
 
+Flow Logs can take a few minutes to arrive. If the Flow Logs part is empty, query the log group again later (`terraform output -raw flow_log_group`).
+
 ## Clean up
 
 1. Stop `tunnel.sh` with Ctrl-C.
-2. Destroy everything:
+2. Destroy everything. With the firewall in place this also takes several minutes.
 
    ```bash
    terraform destroy
@@ -156,4 +194,8 @@ aws ec2 modify-transit-gateway-vpc-attachment --region "${AWS_REGION:-${AWS_DEFA
   --options SecurityGroupReferencingSupport=enable
 ```
 
+**Test 4 left the temporary `sg-db` rule.** Same cause. Find the rule whose source is the node security group in `sg-db` (`terraform output -raw db_sg_id`), and delete it in the console or with `aws ec2 revoke-security-group-ingress`.
+
 **A script stops with "still has more than one pod after 180s".** The old Pod did not go away after the restart. Check with `kubectl --context sgref-tunnel -n sgref get pods`, then run the script again.
+
+**kubectl can't connect.** `tunnel.sh` is not running, or it stopped. Start it again in its own terminal.
