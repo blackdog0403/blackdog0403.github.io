@@ -6,7 +6,7 @@ Writes the build fragments to tools/diagrams/out/vpc-cni-warmip-kyverno/ (not pu
 excluded from the site):
     kit.html               kit <style> and sprite (icons, arrowheads), once per page
     fig1.en.html / .ko     Figure 1, how method 2 gets per-size values into aws-node (wide + phone layout)
-    fig2.en.html / .ko     Figure 2, normal operation vs DR fallback, subnet IPs (wide + phone layout)
+    fig2.en.html / .ko     Figure 2, normal operation vs small nodes filling in, subnet IPs (wide + phone layout)
     fig3.en.html / .ko     Figure 3, what happens when admission fails (wide + phone layout)
     fig4.en.html / .ko     test order on the one test cluster (wide + phone layout); the report numbers it Figure 2
     preview-figN.LANG.html one figure, wide layout, light mode, for screenshots of the figures
@@ -85,7 +85,7 @@ def fig1_wide():
                          ("WARM 1 / MIN 3", "WARM 1 / MIN 3", 12, 700, "acc")], 16)
     s += path("M110,246 L110,266", "ok") + num(128, 256, 6, "ok", 9)
     s += rect(22, 268, 176, 68, "card", 8)
-    s += lines(32, 288, [("ipamd · IP pool =", "ipamd · IP 풀 =", 13, 700, "ink"), ("max(MIN, Pods + WARM)", "max(MIN, Pod + WARM)", 12, 400, "ink"),
+    s += lines(32, 288, [("IPs ipamd holds =", "ipamd가 잡는 IP =", 13, 700, "ink"), ("max(MIN, Pods + WARM)", "max(MIN, Pod + WARM)", 12, 400, "ink"),
                          ("3 Pods → 4 IPs", "Pod 3개 → IP 4개", 12, 400, "muted")], 17)
     # API server
     s += rect(250, 30, 160, 318, "card", 10) + icon(API, 258, 38, 30) + t(296, 59, "kube-apiserver", None, 13, 700)
@@ -151,11 +151,11 @@ def fig1_narrow():
 
 
 # ============================================================================ Figure 2
-FIG2_LABEL = ("Figure 2. Subnet IPs in normal operation and after a DR fallback, with 3 regular Pods per node. Normally one "
+FIG2_LABEL = ("Figure 2. Subnet IPs in normal operation and after small nodes fill in for a large one, with 3 regular Pods per node. Normally one "
               "large node holds 8 subnet IPs. When the same CPU runs on 8 small nodes with the same values (WARM 4 / MIN 6), "
               "each holds 8 and the total is 64. With lower values on the small nodes only (WARM 1 / MIN 3), each holds 5 "
               "and the total is 40",
-              "그림 2. 노드당 일반 Pod 3개일 때 평소와 DR fallback 뒤의 서브넷 IP. 평소에는 큰 노드 1대가 서브넷 IP 8개를 "
+              "그림 2. 노드당 일반 Pod 3개일 때 평소와 작은 노드로 대신 채운 뒤의 서브넷 IP. 평소에는 큰 노드 1대가 서브넷 IP 8개를 "
               "씁니다. 같은 CPU를 작은 노드 8대로 채우면, 같은 값(WARM 4 / MIN 6)일 때 노드마다 8개, 합계 64개입니다. 작은 "
               "노드만 낮은 값(WARM 1 / MIN 3)을 주면 노드마다 5개, 합계 40개입니다")
 CELL, GAP = 8, 3
@@ -182,9 +182,9 @@ def mini_node(x, y, name, warm, w=104):
 
 
 PANELS2 = [  # (title, values line, warm IPs per small node, total line, total class)
-    (("DR · same values everywhere", "DR · 전체 같은 값"), ("WARM 4 / MIN 6", "WARM 4 / MIN 6"), 4,
+    (("Small nodes · same values for all", "작은 노드 · 모든 노드 같은 값"), ("WARM 4 / MIN 6", "WARM 4 / MIN 6"), 4,
      ("8 nodes × 8 = 64 subnet IPs", "8대 × 8개 = 서브넷 IP 64개"), "ink"),
-    (("DR · small nodes only lowered", "DR · 작은 노드만 낮춤"), ("WARM 1 / MIN 3", "WARM 1 / MIN 3"), 1,
+    (("Small nodes · lower values on them", "작은 노드 · 작은 노드만 낮은 값"), ("WARM 1 / MIN 3", "WARM 1 / MIN 3"), 1,
      ("8 nodes × 5 = 40 subnet IPs (−24)", "8대 × 5개 = 서브넷 IP 40개(−24)"), "ok"),
 ]
 
@@ -214,7 +214,6 @@ def fig2_wide():
     s += t(24, 202, "3 Pods + 4 warm", "Pod 3 + warm 4", 12, 400, "muted")
     s += t(24, 220, "+ 1 ENI primary", "+ ENI primary 1", 12, 400, "muted")
     s += path("M182,132 L206,132", "plain")
-    s += t(194, 120, "DR", None, 12, 700, "muted", "middle")
     # DR panels: 2 columns x 4 rows of compact nodes
     for p, (title, vals, warm, total, k) in enumerate(PANELS2):
         x0 = 208 + p * 306
@@ -270,7 +269,7 @@ FIG3_LABEL = ("Figure 3. What happens to a new node's aws-node when admission fa
 ROWS3 = [
     dict(ok=(True, True, True), s=(("Normal", "정상"), ("Admission answers", "admission 응답 정상")),
          b=(("Values added", "값이 들어감"), ("WARM 1 / MIN 3", "WARM 1 / MIN 3")),
-         n=(("Ready in ~30 s", "약 30초에 Ready"), ("IP pool 4", "IP 풀 4개")),
+         n=(("Ready in ~30 s", "약 30초에 Ready"), ("4 IPs held", "IP 4개 잡음")),
          r=(("Nothing to recover", "회복할 것 없음"), ("", ""))),
     dict(ok=(False, False, True), s=(("Unreachable · Fail", "응답 불가 · Fail"), ("Service has no endpoints", "Service 엔드포인트 없음")),
          b=(("Denied, retried", "거부, 계속 재시도"), ("15 times in 2 min", "2분 동안 15회")),
@@ -278,11 +277,11 @@ ROWS3 = [
          r=(("Recovers by itself", "저절로 회복"), ("bound in 4 s, Ready in 20 s", "4초에 배치, 20초에 Ready"))),
     dict(ok=(False, False, False), s=(("Unreachable · Ignore", "응답 불가 · Ignore"), ("Service has no endpoints", "Service 엔드포인트 없음")),
          b=(("No policy applied", "정책 없이 통과"), ("no annotations", "annotation 없음")),
-         n=(("Ready at once", "바로 Ready"), ("defaults · IP pool 18", "기본값 · IP 풀 18개")),
+         n=(("Ready at once", "바로 Ready"), ("defaults · 18 IPs held", "기본값 · IP 18개 잡음")),
          r=(("Stays on defaults", "기본값 그대로"), ("until aws-node restarts", "aws-node 재시작 전까지"))),
     dict(ok=(False, False, False), s=(("Kyverno at 0 replicas", "Kyverno replica 0"), ("Kyverno deletes webhooks", "Kyverno가 webhook 삭제")),
          b=(("No policy applied", "정책 없이 통과"), ("no annotations", "annotation 없음")),
-         n=(("Ready at once", "바로 Ready"), ("defaults · IP pool 18", "기본값 · IP 풀 18개")),
+         n=(("Ready at once", "바로 Ready"), ("defaults · 18 IPs held", "기본값 · IP 18개 잡음")),
          r=(("Stays on defaults", "기본값 그대로"), ("until aws-node restarts", "aws-node 재시작 전까지"))),
 ]
 NOTE3 = ("In every case, Pods other than aws-node were scheduled as usual: the policy matches only aws-node-* bindings in kube-system.",
@@ -362,17 +361,17 @@ FIG4_LABEL = ("Test order. All tests ran one after another on the same cluster (
 ROWS4 = [
     (("Tests 1 · 2", "테스트 1 · 2"),
      [("Method 2, one value for all sizes, then per size", "방법 2, 모든 크기 같은 값 → 크기별 값"),
-      ("New fleet: 4xlarge × 1 + large × 8", "새 fleet: 4xlarge 1대 + large 8대")],
+      ("New nodes: 4xlarge × 1 + large × 8", "새 노드: 4xlarge 1대 + large 8대")],
      [("Values on each new aws-node, gate denials", "새 aws-node마다 값, gate 거부"),
       ("Subnet IPs per node and in total", "노드별·전체 서브넷 IP")], True),
     (("Test 3", "테스트 3"),
      [("One large node: regular Pods 3 → 13", "large 1대: 일반 Pod 3 → 13개"),
-      ("for 4/6, 3/3, 2/3, 1/3", "값 4/6, 3/3, 2/3, 1/3마다")],
+      ("for WARM 4, 3, 2, 1 (MIN 6, 3, 3, 3)", "WARM 4, 3, 2, 1(MIN 6, 3, 3, 3)마다")],
      [("Seconds until the last Pod is Ready", "마지막 Pod Ready까지 걸린 시간"),
       ("Pods started at once", "바로 뜬 Pod 수")], False),
     (("Test 5", "테스트 5"),
      [("Policy without a default + an xlarge node", "기본값 없는 정책 + xlarge 1대"),
-      ("Values 0/0 and 0/3 on a large node", "large 노드에 값 0/0, 0/3")],
+      ("large node: WARM 0 / MIN 0, WARM 0 / MIN 3", "large 노드에 WARM 0 / MIN 0, WARM 0 / MIN 3")],
      [("IPs the node holds", "노드가 잡은 IP"),
       ("Pods that get no IP", "IP를 못 받는 Pod")], True),
     (("Test 4", "테스트 4"),
@@ -381,7 +380,7 @@ ROWS4 = [
      [("Node Ready, values on aws-node", "노드 Ready, aws-node 값"),
       ("Other Pods, recovery", "다른 Pod, 복구 뒤 상태")], True),
     (("Test 6 · method 2", "테스트 6 · 방법 2"),
-     [("Values 1/3 → 2/3 → 1/3 with ping", "ping을 돌리며 값 1/3 → 2/3 → 1/3"),
+     [("WARM 1 → 2 → 1 (MIN 3) with ping", "ping을 돌리며 WARM 1 → 2 → 1(MIN 3)"),
       ("v1.23.2 → v1.23.3 by apply, by replace", "v1.23.2 → v1.23.3, apply와 replace")],
      [("Time to new values, ping loss", "새 값 반영 시간, ping 손실"),
       ("Downward API env after upgrade", "업그레이드 뒤 downward API env")], False),
@@ -392,9 +391,9 @@ ROWS4 = [
       ("Affinity after upgrade, ping loss", "업그레이드 뒤 affinity, ping 손실")], True),
     (("Test 3 · SGPP", "테스트 3 · SGPP"),
      [("ENABLE_POD_ENI on, SGPP Pods 0 → 9", "ENABLE_POD_ENI 켜고 SGPP Pod 0 → 9개"),
-      ("for 1/3 and 4/6", "값 1/3, 4/6마다")],
+      ("for WARM 1 / MIN 3 and WARM 4 / MIN 6", "WARM 1 / MIN 3, WARM 4 / MIN 6마다")],
      [("Seconds until all 9 are Ready", "9개 모두 Ready까지 걸린 시간"),
-      ("Node IP pool, branch ENIs", "노드 IP 풀, branch ENI")], False),
+      ("IPs the node holds, branch ENIs", "노드가 잡은 IP, branch ENI")], False),
 ]
 CLUSTER4 = ("Same cluster for every step: EKS 1.36 · one Karpenter NodePool (m6i large / xlarge / 4xlarge) · Kyverno v1.20",
             "모든 단계가 같은 클러스터: EKS 1.36 · Karpenter NodePool 1개(m6i large / xlarge / 4xlarge) · Kyverno v1.20")
