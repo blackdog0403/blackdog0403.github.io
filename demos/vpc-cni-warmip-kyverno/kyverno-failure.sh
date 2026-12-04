@@ -97,6 +97,7 @@ add_node() { # nodewatch label, max seconds
   echo "new node: $NEW_NODE"
 }
 aws_node_on() {
+  [[ -n $NEW_NODE ]] || { echo "aws_node_on: no new node yet" >&2; exit 1; }
   $K -n kube-system get pods -l k8s-app=aws-node --field-selector spec.nodeName="$NEW_NODE" \
     -o jsonpath='{range .items[*]}{.metadata.name} {.status.phase} {.metadata.annotations}{"\n"}{end}'
 }

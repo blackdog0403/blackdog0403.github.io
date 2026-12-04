@@ -18,6 +18,8 @@ case ${1:-} in
   *) echo "usage: $0 B|C" >&2; exit 2 ;;
 esac
 WANT=9 # 4xlarge x1 + large x8
+$K get crd nodeclaims.karpenter.sh >/dev/null \
+  || { echo "Karpenter is not installed; run ./setup.sh first" >&2; exit 1; }
 $K get mutatingpolicy aws-node-warm-ip >/dev/null \
   || { echo "method 2 is not in place; run ./to-method2.sh first" >&2; exit 1; }
 

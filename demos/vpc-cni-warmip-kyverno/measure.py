@@ -89,6 +89,10 @@ def ssm_run(instance_ids):
                 out[iid] = r.get("StandardOutputContent", "") + r.get("StandardErrorContent", "")
         if len(out) == len(instance_ids):
             break
+    missing = [iid for iid in instance_ids if iid not in out]
+    if missing:
+        # their rows show "?" and ❌ because the data is missing, not because the values are wrong
+        print(f"WARNING: no SSM result after 80 s for {', '.join(missing)}", file=sys.stderr)
     return out
 
 
@@ -198,7 +202,11 @@ def main():
         t[0] += 1
         t[1] += int(r[5])
         t[2] += int(r[6])
-        t[3] += int(r[8].split("= ")[-1] if "= " in r[8] else r[8].split("/ ")[-1])
+        # "1 ENI / 5" or "2 ENI / 6 + branch 9 = 15": the subnet IPs are the last number
+        nums = re.findall(r"\d+", r[8])
+        if not nums:
+            raise SystemExit(f"unexpected subnet use column for {r[0]}: {r[8]!r}")
+        t[3] += int(nums[-1])
     lines = [f"| {k} x{v[0]} | IP pool {v[1]} | spare {v[2]} | subnet use {v[3]} |" for k, v in sorted(tot.items())]
     allv = [sum(v[i] for v in tot.values()) for i in range(4)]
     lines.append(f"| total {allv[0]} nodes | IP pool {allv[1]} | spare {allv[2]} | subnet use {allv[3]} |")
