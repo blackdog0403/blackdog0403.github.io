@@ -65,10 +65,15 @@ restore_kyverno() {
 }
 remove_node() {
   k8s/anchors.sh large "$ANCHORS" >/dev/null || echo "restore: anchors failed" >&2
-  local c
+  [[ -z $NEW_NODE ]] || $K -n warmip-test delete deploy "w-${NEW_NODE%%.*}" --ignore-not-found >/dev/null || true
+  local c added=
   for c in $($K get nodeclaims -l karpenter.sh/nodepool=mixed -o name); do
-    grep -qx "$c" <<<"$BEFORE" || $K delete "$c" --wait=false || true
+    grep -qx "$c" <<<"$BEFORE" || { added+=" $c"; $K delete "$c" --wait=false || true; }
   done
+  # Wait until the added node is gone, so the next test does not pick it up.
+  # shellcheck disable=SC2086 # list of NodeClaims
+  [[ -z $added ]] || $K wait --for=delete $added --timeout=300s >/dev/null \
+    || echo "restore: the added node is still there after 5 min" >&2
 }
 cleanup() {
   trap '' INT TERM HUP; set +e
