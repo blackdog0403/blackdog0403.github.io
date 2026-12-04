@@ -1,0 +1,10 @@
+{%- comment -%}
+  blog: English / 한국어 toggle on the home page. It stores the language in localStorage 'blog-lang',
+  the same key the reports use, and calls window.blogSetLang from _includes/title-ko.html, which
+  switches the titles and summaries of the posts that have title_ko. English is the default.
+  Posts without title_ko look the same in both languages.
+{%- endcomment -%}
+<div class="lang-toggle" role="group" aria-label="Language / 언어">
+  <button type="button" data-v="en" aria-pressed="true" onclick="window.blogSetLang &amp;&amp; window.blogSetLang('en')">English</button>
+  <button type="button" data-v="ko" aria-pressed="false" lang="ko" onclick="window.blogSetLang &amp;&amp; window.blogSetLang('ko')">한국어</button>
+</div>

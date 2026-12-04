@@ -16,9 +16,9 @@ layout: default
      not nest, so the card is a <div class="post-preview"> instead of an <a>,
      and the post link is on the title, stretched over the card by CSS
      (.post-link::after) with the tag links above it.
-  4. The card title is title_ko when the post has one, whatever language the
-     reader picked in a report (_includes/title-ko.html does the same for the
-     other post links on the home page).
+  4. An English / 한국어 toggle above the topic chips (_includes/lang-toggle.html).
+     It sets the same language as the report toggle; _includes/title-ko.html
+     then shows title_ko and excerpt_ko for the posts that have them.
   Re-sync on theme upgrades.
 {%- endcomment -%}
 
@@ -67,6 +67,8 @@ layout: default
 {% endif %}
 
 <!-- blog: topic chips -->
+<!-- blog: language toggle -->
+{% include lang-toggle.html %}
 {% include topic-chips.html lang=lang %}
 
 <div id="post-list" class="flex-grow-1 px-xl-1">
@@ -122,8 +124,7 @@ layout: default
             <div class="card-title-row my-2 mt-md-0">
               {% include post-icon.html post=post %}
               <h1 class="card-title">
-                <!-- blog: the title in Korean (title_ko) when the post has one -->
-                <a class="post-link" href="{{ post.url | relative_url }}"{% if post.title_ko %} lang="ko"{% endif %}>{{ post.title_ko | default: post.title }}</a>
+                <a class="post-link" href="{{ post.url | relative_url }}">{{ post.title }}</a>
               </h1>
             </div>
 
