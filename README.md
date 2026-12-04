@@ -35,7 +35,7 @@ bundle exec jekyll serve --host 127.0.0.1
 
 ## Writing
 
-- Tags: 3 to 5 per post from `tools/tag-vocabulary.md` (not published); add
+- Tags: 3 to 6 per post from `tools/tag-vocabulary.md` (not published); add
   new names there. The post list card shows the first 4.
 - Mermaid diagrams: add `mermaid: true` to the post front matter and use a
   ```` ```mermaid ```` code block. Diagrams switch with the light/dark mode.

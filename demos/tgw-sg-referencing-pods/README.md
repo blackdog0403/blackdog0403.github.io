@@ -1,133 +1,159 @@
 # Transit Gateway security group referencing with security groups for Pods
 
-Test code for the post
-[Transit Gateway security group referencing works with security groups for Pods](https://blackdog0403.github.io/networking/tgw-sg-referencing-pods/).
+Test code for the post [Transit Gateway security group referencing works with security groups for Pods](https://blackdog0403.github.io/networking/tgw-sg-referencing-pods/).
 
-It checks whether a security group rule in one VPC can use an Amazon EKS Pod
-security group (a branch ENI attached through a `SecurityGroupPolicy`) in
-another VPC as its source when the two VPCs are connected by an AWS Transit
-Gateway with security group referencing turned on.
+The question: can a security group rule in VPC B use an EKS Pod security group from VPC A as its source, when the two VPCs are connected by a Transit Gateway (TGW) with security group referencing turned on?
 
-| Test | Script | What it checks |
-|------|--------|----------------|
-| 1 | `run-tests.sh` | Pod with the Pod security group reaches the target (expect HTTP 200) |
-| 2 | `run-tests.sh` | Pod without a `SecurityGroupPolicy` is blocked (expect timeout) |
-| 3 | `run-tests.sh` | Test 1 is blocked after turning off referencing on attachment A, then recovers |
-| 4 | `run-test4.sh` | Standard mode with `EXTERNALSNAT=false`: traffic uses the node IP, so only a node security group rule allows it |
-| NFW | `run-test-nfw.sh` | Strict mode with a Network Firewall endpoint inside VPC A on the path: the same `sg-pod` rule no longer allows the Pod (expect timeout) |
+## The tests
 
-Results and the target's VPC Flow Logs are written to `results/`.
+| Test (name in the post) | Script | What it changes | Expected result |
+|---|---|---|---|
+| Test 1 · Pod with sg-pod | `run-tests.sh` | Nothing. A Pod with the Pod security group `sg-pod` calls the target | HTTP 200 |
+| Test 2 · Pod without a Pod SG | `run-tests.sh` | The caller is a Pod without a `SecurityGroupPolicy` | Timeout |
+| Test 3 · Referencing turned off / back on | `run-tests.sh` | Referencing is turned off on the VPC A attachment, then on again | Timeout, then HTTP 200 |
+| Test 4a · Standard mode, sg-pod rule only | `run-test4.sh` | VPC CNI in standard mode with `EXTERNALSNAT=false` | Timeout |
+| Test 4b · Standard mode, node SG rule added | `run-test4.sh` | A temporary `sg-db` rule for the node security group is added | HTTP 200 for both Pods |
+| NFW test · NFW endpoint path inside the VPC | `run-test-nfw.sh` | Back to strict mode, with a Network Firewall endpoint in VPC A on the path | Timeout |
 
-The post names each test by its number and a short alias. The scripts print
-their own labels; this table maps them:
-
-| Number | Alias in the post | What the script prints |
-|--------|-------------------|------------------------|
-| Test 1 | Pod with sg-pod | `run-tests.sh`: `== <time> test 1 (sg-pod, branch ENI)`, then `test 1: OK (HTTP 200)` |
-| Test 2 | Pod without a Pod SG | `run-tests.sh`: `== <time> test 2 (no SGPP, node SG)`, then `test 2: FAIL (timeout)` |
-| Test 3 | Referencing turned off | `run-tests.sh`: `== test 3 (SG referencing disabled on attachment A)`, then `test 3: FAIL (timeout)` |
-| Test 3 restore | Referencing turned back on | `run-tests.sh`: `== restore`, then `test 1 after re-enable: OK (HTTP 200)` |
-| Test 4a | Standard mode, sg-pod rule only | `run-test4.sh`: `== <time> 4a: sg-db allows sg-pod only`, then `4a with-sg: FAIL (timeout)` |
-| Test 4b | Standard mode, node SG rule added | `run-test4.sh`: `== <time> 4b: sg-db also allows node SG`, then `4b with-sg: OK (HTTP 200)` and `4b no-sg: OK (HTTP 200)` |
-| NFW test | NFW endpoint path inside the VPC | `run-test-nfw.sh`: `== <time> NFW test: sg-db allows sg-pod only, path via NFW endpoint`, then `NFW test: FAIL (timeout)` |
-
-The results shown are the ones from the post; each probe line prints
-`OK (HTTP 200)`, `FAIL (timeout)`, `FAIL (exec error)` or `FAIL (HTTP <code>)`.
+Each script saves its output, plus the VPC B Flow Logs for port 8080, to `results/<time>.txt`.
 
 ## What it creates
 
-- **VPC A** (`10.50.0.0/16`): EKS cluster (Kubernetes 1.35) with a private-only
-  API endpoint, one `m5.large` managed node, the VPC CNI add-on with
-  `ENABLE_POD_ENI=true`, and a NAT gateway for outbound traffic (image pulls, SSM).
-- **VPC B** (`10.60.0.0/16`): one `t4g.nano` instance serving HTTP on port 8080,
-  with VPC Flow Logs to CloudWatch Logs (1-day retention).
-- **Transit Gateway** with security group referencing on, and one attachment per VPC.
-- Security groups `sg-pod` (Pod security group) and `sg-db` (target, inbound
-  8080 from `sg-pod` only), plus IAM roles for the cluster, node, and Flow Logs.
-- Only with `nfw_enabled = true`: an **AWS Network Firewall** in a new firewall
-  subnet in VPC A (`10.50.101.0/28`) with a policy that has no rules and passes
-  all traffic, routes that send traffic between the node/Pod subnets and VPC B
-  through its endpoint in both directions, and a firewall flow log to
-  CloudWatch Logs (1-day retention).
+| Where | What |
+|---|---|
+| VPC A `10.50.0.0/16` | EKS cluster (Kubernetes 1.35, private API endpoint only), one `m5.large` managed node, VPC CNI add-on with `ENABLE_POD_ENI=true`, a NAT gateway for image pulls and SSM |
+| VPC B `10.60.0.0/16` | One `t4g.nano` serving HTTP on port 8080, and VPC Flow Logs to CloudWatch Logs (1-day retention) |
+| Between them | A TGW with security group referencing on, and one attachment per VPC |
+| Security groups | `sg-pod` (the Pod security group) and `sg-db` (the target, inbound 8080 from `sg-pod` only) |
+| Only with `nfw_enabled = true` | AWS Network Firewall in a new subnet `10.50.101.0/28` with no rules (passes everything), routes through its endpoint in both directions, and a firewall flow log (1-day retention) |
 
-All resources are tagged `Project = tgw-sgref-test`.
+- Every resource is tagged `Project = tgw-sgref-test`.
+- Nothing is reachable from the internet. Instances have no public IP, and the internet gateway exists only for the NAT gateway. You reach the cluster through a Session Manager port forward on the node (`tunnel.sh`).
 
-No inbound path from the internet is opened: instances have no public IPs, the
-EKS API endpoint is private only, and the internet gateway exists only for the
-NAT gateway. You reach the cluster through a Session Manager port-forwarding
-session on the node (`tunnel.sh`).
+**Cost**: the EKS control plane, NAT gateway, TGW attachments, two instances and CloudWatch Logs are billed while they exist, and so is the Network Firewall endpoint if you add it. Check current pricing for your Region, and destroy everything when you are done.
 
-## Cost
+## Before you start
 
-These resources are billable (EKS control plane, NAT gateway, Transit Gateway
-attachments, two EC2 instances, CloudWatch Logs). With `nfw_enabled = true`,
-the Network Firewall endpoint is billed per hour as well. Cost depends on the Region and
-how long you keep them; check current AWS pricing before you start, and destroy
-everything when you are done.
+You need:
 
-## Prerequisites
-
-- Terraform >= 1.6
-- AWS CLI v2
+- Terraform 1.6 or later
+- AWS CLI v2 and the Session Manager plugin
 - kubectl
-- Session Manager plugin for the AWS CLI
-- An AWS account where you are allowed to create these resources
+- an AWS account where you can create these resources
 
-Credentials come from the standard AWS environment. Set `AWS_PROFILE` (or use
-any other method the AWS CLI and Terraform provider support). The scripts use
-`AWS_REGION`, then `AWS_DEFAULT_REGION`, default `ap-northeast-2`; Terraform
-uses the `region` variable, same default. If you change the Region, set both, for example
-`export AWS_REGION=... TF_VAR_region=$AWS_REGION`. The configuration uses
-Availability Zones `a` and `c` of the Region.
+Set your credentials and Region in the shell you run everything from:
+
+```bash
+export AWS_PROFILE=<your profile>          # or any other credential method the AWS CLI supports
+export AWS_REGION=ap-northeast-2           # the scripts read this
+export TF_VAR_region=$AWS_REGION           # Terraform reads this
+```
+
+The default Region is `ap-northeast-2`. The code uses Availability Zones `a` and `c` of the Region.
 
 ## Steps
 
+Run every command from this folder.
+
+### 1. Create the environment
+
 ```bash
-# 1. Create the resources (tests 1-3 settings: strict mode, EXTERNALSNAT=true)
 terraform init
 terraform apply
+```
 
-# 2. In a separate terminal, keep the tunnel to the private EKS API open
+This creates the setup for tests 1 to 3: strict mode, `EXTERNALSNAT=true`.
+
+### 2. Open the tunnel to the EKS API (separate terminal)
+
+```bash
 ./tunnel.sh
+```
 
-# 3. Tests 1-3
+Leave it running. It adds a kubeconfig context `sgref-tunnel` that points to `https://127.0.0.1:8445`. Set `PORT` to use another port.
+
+### 3. Run tests 1 to 3
+
+```bash
 ./run-tests.sh
+```
 
-# 4. Switch the VPC CNI to standard mode with EXTERNALSNAT=false, then run test 4
+Expected output:
+
+```text
+== <time> test 1 (sg-pod, branch ENI)
+test 1: OK (HTTP 200)
+== <time> test 2 (no SGPP, node SG)
+test 2: FAIL (timeout)
+== test 3 (SG referencing disabled on attachment A)
+test 3: FAIL (timeout)
+== restore
+test 1 after re-enable: OK (HTTP 200)
+```
+
+The script turns referencing back on when it exits, even after an error or Ctrl-C.
+
+### 4. Run test 4 (standard mode, EXTERNALSNAT=false)
+
+```bash
 terraform apply -var fallback_mode=true
 ./run-test4.sh
+```
 
-# 5. Back to strict mode, add the Network Firewall on the path, then run the NFW test
+Expected output:
+
+```text
+== <time> 4a: sg-db allows sg-pod only
+4a with-sg: FAIL (timeout)
+== <time> 4b: sg-db also allows node SG
+4b with-sg: OK (HTTP 200)
+4b no-sg: OK (HTTP 200)
+```
+
+The script recreates the Pods so they pick up the new mode. It removes the temporary node security group rule when it exits.
+
+### 5. Run the NFW test
+
+```bash
 terraform apply -var nfw_enabled=true
 ./run-test-nfw.sh
 ```
 
-`fallback_mode` and `nfw_enabled` are meant to be used one at a time: the NFW
-test runs in strict mode, so do not set both in the same apply.
+Expected output:
 
-`tunnel.sh` writes a kubeconfig context named `sgref-tunnel` that points to
-`https://127.0.0.1:8445` (set `PORT` to change it). `run-test4.sh` adds a
-temporary `sg-db` rule for the node security group and removes it on exit.
-`run-test-nfw.sh` also prints the firewall's own flow log entries for the target.
-`terraform init` installs the AWS provider version pinned in `.terraform.lock.hcl`.
+```text
+== <time> NFW test: sg-db allows sg-pod only, path via NFW endpoint
+NFW test: FAIL (timeout)
+```
 
-## Troubleshooting
+This apply also puts the VPC CNI back in strict mode, because `fallback_mode` returns to its default `false`. Don't set `fallback_mode` and `nfw_enabled` in the same apply. The script recreates the Pod, then also prints the firewall's own flow log entries for the target.
 
-`run-tests.sh` turns security group referencing off on attachment A for test 3
-and turns it back on when it exits, even on an error or Ctrl-C. If the script is
-killed before it can do that (for example with `kill -9`), turn it back on by hand:
+### Reading the results
+
+Each probe prints one of `OK (HTTP 200)`, `FAIL (timeout)`, `FAIL (exec error)` or `FAIL (HTTP <code>)`. In the Flow Logs part of the result file, check `srcaddr`:
+
+- **Pod IP**: the traffic left the Pod's branch ENI without SNAT (tests 1 to 3 and the NFW test).
+- **Node IP**: the traffic was SNATed to the node (test 4).
+
+## Clean up
+
+1. Stop `tunnel.sh` with Ctrl-C.
+2. Destroy everything:
+
+   ```bash
+   terraform destroy
+   ```
+
+3. Optionally, remove the `sgref-tunnel` context, cluster and user from your kubeconfig.
+
+## If something goes wrong
+
+**Test 3 left referencing turned off.** This happens only if `run-tests.sh` was killed hard (for example with `kill -9`) before it could restore it. Turn it back on by hand:
 
 ```bash
-aws ec2 modify-transit-gateway-vpc-attachment --region "${AWS_REGION:-${AWS_DEFAULT_REGION:-ap-northeast-2}}" \
+aws ec2 modify-transit-gateway-vpc-attachment --region "$AWS_REGION" \
   --transit-gateway-attachment-id "$(terraform output -raw attachment_a_id)" \
   --options SecurityGroupReferencingSupport=enable
 ```
 
-## Cleanup
-
-```bash
-terraform destroy
-```
-
-Stop `tunnel.sh` first. You can also remove the `sgref-tunnel` context,
-cluster, and user from your kubeconfig.
+**A script stops with "still has more than one pod after 180s".** The old Pod did not go away after the restart. Check with `kubectl --context sgref-tunnel -n sgref get pods`, then run the script again.
