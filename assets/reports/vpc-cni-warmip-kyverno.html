@@ -192,14 +192,14 @@ html[data-lang="ko"] .bdk .l-en,html:not([data-lang="ko"]) .bdk .l-ko{display:no
 </nav>
 
 <header class="masthead">
-<div class="meta-top"><span><span class="l-ko">게시 2026-12-03</span><span class="l-en">Published 2026-12-03</span></span><span>Kubernetes</span><span><span class="l-ko">읽는 시간 14분</span><span class="l-en">14 min read</span></span></div>
+<div class="meta-top"><span><span class="l-ko">게시 2026-12-03</span><span class="l-en">Published 2026-12-03</span></span><span>Kubernetes</span><span><span class="l-ko">읽는 시간 16분</span><span class="l-en">16 min read</span></span></div>
 <h1><span class="l-ko">Kyverno로 노드 크기별 node IP cache(VPC CNI warm IP) 설정하기</span><span class="l-en">Per-instance-size node IP cache (VPC CNI warm IP) with Kyverno</span></h1>
 <p class="thesis"><span class="l-ko">Amazon VPC CNI는 노드마다 미리 잡아 두는 IP의 양을 aws-node DaemonSet 하나의 환경 변수(WARM_IP_TARGET / MINIMUM_IP_TARGET)로 정해서, 클러스터의 모든 노드가 같은 값을 씁니다. Karpenter가 여러 인스턴스 크기를 섞어 띄우는 EKS 클러스터에서, 공개 이슈 #3630에 소개된 Kyverno 우회 방법을 직접 테스트해 봤는데요, Kyverno가 aws-node Pod를 노드에 배치하는 순간 그 노드 크기에 맞는 값을 넣어 줬고, 작은 노드만 1/3으로 낮추자 작은 노드 8대의 서브넷 IP가 64개에서 40개로 줄었습니다. 대신 일반 Pod를 한꺼번에 띄울 때는 시작이 늦어졌고, Kyverno가 응답하지 않을 때 failurePolicy가 Ignore이거나, 정책에 기본값이 없거나, 업그레이드 때 aws-node 매니페스트를 통째로 덮어쓰면 값이 빠졌습니다.</span><span class="l-en">Amazon VPC CNI sets how many IPs each node reserves with environment variables (WARM_IP_TARGET / MINIMUM_IP_TARGET) on the single aws-node DaemonSet, so every node in the cluster gets the same values. I tested the Kyverno workaround from public issue #3630 on an EKS cluster where Karpenter mixes instance sizes. Kyverno set the values for each node's size when the aws-node Pod was bound to the node, and with only the small nodes lowered to 1/3, eight small nodes used 40 subnet IPs instead of 64. The cost was slower bursts of regular Pods. The values were lost when Kyverno was unreachable with failurePolicy Ignore, when the policy had no default, and when an upgrade replaced the whole aws-node manifest.</span></p>
 <div class="tags"><span>#Amazon VPC CNI</span><span>#Kyverno</span><span>#Karpenter</span><span>#Amazon EKS</span><span>#Security groups for Pods</span></div>
 <ul class="facts">
 <li><span class="l-ko"><b>IP 절감</b>: 노드당 일반 Pod 3개일 때 작은 노드(m6i.large)의 값을 4/6에서 1/3으로 낮추자 노드가 잡는 IP가 7개에서 4개로, 작은 노드 8대의 서브넷 IP 합계가 64개에서 40개로 줄었습니다(테스트 2 · 작은 노드 IP 절감).</span><span class="l-en"><b>IP saving</b>: with 3 regular Pods per node, lowering the small nodes (m6i.large) from 4/6 to 1/3 cut each node's IPs from 7 to 4 and the subnet IPs of eight small nodes from 64 to 40 (Test 2 · IP saving on small nodes).</span></li>
-<li><span class="l-ko"><b>새 노드마다 맞는 값</b>: Karpenter가 새로 띄운 노드 약 20대가 모두 크기에 맞는 값을 받았습니다. 그중 2대는 크기 label이 붙기 전에 aws-node 배치가 시도됐는데, 이를 막는 gate 정책 덕분에 6초 뒤 맞는 값으로 배치됐습니다(테스트 1 · 크기별 값 주입).</span><span class="l-en"><b>Right values on every new node</b>: about 20 new Karpenter nodes all got the values for their size. On 2 of them aws-node was bound before the size label arrived; a gate policy denied it, and the Pod was bound with the right values 6 seconds later (Test 1 · Per-size injection).</span></li>
-<li><span class="l-ko"><b>대가는 일반 Pod 버스트</b>: WARM 1이면 일반 Pod 10개를 한 번에 띄울 때 마지막 Pod가 Ready가 되기까지 65~71초가 걸렸습니다(4/6은 16~29초). Pod 보안 그룹(SGPP) Pod는 branch ENI로 IP를 받아서 warm 값과 관계없이 2~4초였습니다(테스트 3 · Pod 시작 지연).</span><span class="l-en"><b>The cost is regular Pod bursts</b>: with WARM 1, the last of 10 regular Pods started together became Ready after 65–71 seconds (16–29 seconds with 4/6). Pods using security groups for Pods (SGPP) get their IPs from branch ENIs and started in 2–4 seconds regardless of the warm values (Test 3 · Pod start latency).</span></li>
+<li><span class="l-ko"><b>새 노드마다 맞는 값</b>: Karpenter가 새로 띄운 노드 약 20대가 모두 크기에 맞는 값을 받았습니다. 그중 2대는 크기 label이 붙기 전에 aws-node 배치가 시도됐는데, 이를 막는 gate 정책 덕분에 6초 뒤 맞는 값으로 배치됐습니다. 스크립트를 다시 돌렸을 때는 새 작은 노드 8대 중 1대가 거부 없이 기본값으로 떠서, gate가 값이 크기에 맞는지도 확인하게 바꿨습니다(테스트 1 · 크기별 값 주입).</span><span class="l-en"><b>Right values on every new node</b>: about 20 new Karpenter nodes all got the values for their size. On 2 of them aws-node was bound before the size label arrived; a gate policy denied it, and the Pod was bound with the right values 6 seconds later. When I reran the scripts, 1 of 8 new small nodes got the defaults with no denial, so the gate now also checks that the values match the size (Test 1 · Per-size injection).</span></li>
+<li><span class="l-ko"><b>대가는 일반 Pod 버스트</b>: WARM 1이면 일반 Pod 10개를 한 번에 띄울 때 마지막 Pod가 Ready가 되기까지 65~83초가 걸렸습니다(4/6은 16~32초). Pod 보안 그룹(SGPP) Pod는 branch ENI로 IP를 받아서 warm 값과 관계없이 2~4초였습니다(테스트 3 · Pod 시작 지연).</span><span class="l-en"><b>The cost is regular Pod bursts</b>: with WARM 1, the last of 10 regular Pods started together became Ready after 65–83 seconds (16–32 seconds with 4/6). Pods using security groups for Pods (SGPP) get their IPs from branch ENIs and started in 2–4 seconds regardless of the warm values (Test 3 · Pod start latency).</span></li>
 <li><span class="l-ko"><b>값이 빠지는 경우</b>: Kyverno가 응답하지 않는데 failurePolicy가 Ignore이거나 Kyverno replica가 0일 때(테스트 4 · Kyverno 장애), 정책에 기본값이 없거나 두 값을 모두 0으로 줄 때(테스트 5 · 값 설정 실수), 업그레이드 때 매니페스트를 통째로 덮어쓸 때(테스트 6 · 값 변경과 업그레이드) aws-node는 기본값으로 떴습니다.</span><span class="l-en"><b>When the values are lost</b>: aws-node started with the defaults when Kyverno was unreachable with failurePolicy Ignore or scaled to 0 replicas (Test 4 · Kyverno failure), when the policy had no default or both values were 0 (Test 5 · Value mistakes), and when an upgrade replaced the whole manifest (Test 6 · Value change and upgrade).</span></li>
 </ul>
 </header>
@@ -277,22 +277,22 @@ html[data-lang="ko"] .bdk .l-en,html:not([data-lang="ko"]) .bdk .l-ko{display:no
 <!-- /bdk:fig1.en -->
 </figure>
 <p class="cap"><b>Figure 1.</b> How Kyverno puts per-size values into aws-node (method 2). 1 Karpenter launches the node and labels it. 2 The aws-node binding goes to Kyverno. 3 The gate denies it until the size label is there. 4 The values are added as annotations. 5 The API server copies them to the Pod. 6 aws-node reads them through the downward API.</p>
-<p>The #3630 comment puts the values on node labels and has Kyverno copy them to the aws-node Pod, with the env set through the EKS add-on's <code>extraEnv</code>. Karpenter puts custom labels on nodes per NodePool, so per-size labels would need one NodePool per size. I kept the values in a table inside the policy, keyed by the instance-size label, and applied them at binding time. Method 2 adds two policies: a gate that denies the binding while the node has no size label, and a mutation that adds the values. Both match only <code>aws-node-*</code> bindings in <code>kube-system</code>, so other Pods are not affected by the policies.</p>
+<p>The #3630 comment puts the values on node labels and has Kyverno copy them to the aws-node Pod, with the env set through the EKS add-on's <code>extraEnv</code>. Karpenter puts custom labels on nodes per NodePool, so per-size labels would need one NodePool per size. I kept the values in a table inside the policy, keyed by the instance-size label, and applied them at binding time. Method 2 adds two policies: a mutation that adds the values, and a gate that denies the binding while the node has no size label or while the added values don't match the node's size. Both match only <code>aws-node-*</code> bindings in <code>kube-system</code>, so other Pods are not affected by the policies.</p>
 </div></section>
 
 <section class="sec" id="en-s2"><header class="sec-head"><p class="eyebrow">01</p><h2>Results of the six tests</h2></header><div class="prose">
 <div class="scroll"><table class="results">
 <thead><tr><th>Test</th><th>What I checked</th><th>Result</th></tr></thead>
 <tbody>
-<tr><td>Test 1 · Per-size injection</td><td>New Karpenter nodes with method 1 and method 2</td><td>Every new node got the values for its size. The gate caught the 2 bindings that came before the size label</td></tr>
+<tr><td>Test 1 · Per-size injection</td><td>New Karpenter nodes with method 1 and method 2</td><td>The gate caught the 2 bindings that came before the size label. In the rerun 1 of 8 new nodes still got the defaults; after adding a value check to the gate, all 16 new nodes got the right values</td></tr>
 <tr><td>Test 2 · IP saving on small nodes</td><td>8 small nodes, 3 regular Pods each, 4/6 vs 1/3</td><td>Subnet IPs 64 → 40 (IPs per node 7 → 4)</td></tr>
-<tr><td>Test 3 · Pod start latency</td><td>Regular Pods 3 → 13, SGPP Pods 0 → 9 on one small node</td><td>Last regular Pod Ready after 65–71 s with 1/3 (16–29 s with 4/6). SGPP Pods 2–4 s either way</td></tr>
+<tr><td>Test 3 · Pod start latency</td><td>Regular Pods 3 → 13, SGPP Pods 0 → 9 on one small node</td><td>Last regular Pod Ready after 65–83 s with 1/3 (16–32 s with 4/6). SGPP Pods 2–4 s either way</td></tr>
 <tr><td>Test 4 · Kyverno failure</td><td>Kyverno unreachable (Fail, Ignore), 0 replicas</td><td>Fail: new node NotReady until Kyverno was back. Ignore and 0 replicas: aws-node started with the defaults</td></tr>
 <tr><td>Test 5 · Value mistakes</td><td>Size not in the table without a default, values 0/0 and 0/3</td><td>No default and 0/0 fell back to the defaults. With 0/3, 10 new Pods got no IP for more than 5 minutes</td></tr>
 <tr><td>Test 6 · Value change and upgrade</td><td>Changing values, <code>kubectl apply</code> and <code>kubectl replace</code> upgrades</td><td>Changes took effect after an aws-node restart with no ping loss. <code>replace</code> dropped the values (method 2); <code>apply</code> dropped the size split (method 1)</td></tr>
 </tbody>
 </table></div>
-<p class="cap"><b>Table 2.</b> Results. Seoul Region (ap-northeast-2), December 2–3, 2026, Amazon EKS 1.36, self-managed VPC CNI v1.23.3, Karpenter v1.15.3, Kyverno v1.20.0</p>
+<p class="cap"><b>Table 2.</b> Results. Seoul Region (ap-northeast-2), December 2–4, 2026, Amazon EKS 1.36, self-managed VPC CNI v1.23.3, Karpenter v1.15.3, Kyverno v1.20.0</p>
 </div></section>
 
 <section class="sec" id="en-s3"><header class="sec-head"><p class="eyebrow">02</p><h2>Test setup</h2></header><div class="prose">
@@ -318,11 +318,15 @@ html[data-lang="ko"] .bdk .l-en,html:not([data-lang="ko"]) .bdk .l-ko{display:no
   admission webhook "vpol.validate.kyverno.svc-fail-finegrained-aws-node-size-gate" denied the request:
   Policy aws-node-size-gate failed: node ip-10-70-22-229.ap-northeast-2.compute.internal has no instance-size label yet</code></pre></div>
 <p>When I replaced the 8 small nodes with the 1/3 policy in place, all 8 new nodes had annotations of 1/3, the gate denied nothing, and the nodes were Ready 27–33 seconds after the NodeClaim was created.</p>
+<p>When I reran every script on December 4, 1 of the 8 new small nodes got 4/6 instead of 1/3, and the gate denied nothing. The mutation runs before the gate, and both read the Node with <code>resource.Get()</code>, so I think the size label arrived between the two reads: the mutation saw no size and used the default, and the gate then saw the label. Validating admission sees the object after mutation, so I added a second rule to the gate that compares the annotations on the Binding with the values for the node's size. To check the rule, I set the mutation to 2/3 and the gate to 1/3: the binding was denied 15 times, and once both said 1/3 the Pod was bound with 1/3 within 10 seconds. With the new rule, two more rounds of 8 new small nodes all got 1/3. The race didn't happen again in those rounds, so the rule never had to deny anything there.</p>
+<div class="snippet"><div class="snippet-bar"><span>aws-node scheduling event with the two policies set to different values (time, Pod, count, message)</span><button type="button" class="copy"><span class="i">Copy</span><span class="done">Copied</span></button></div><pre><code>2026-12-04T00:24:31Z  aws-node-s88wr  15  running Bind plugin "DefaultBinder":
+  admission webhook "vpol.validate.kyverno.svc-fail-finegrained-aws-node-size-gate" denied the request:
+  Policy aws-node-size-gate failed: values on the binding do not match size large of node ip-10-70-23-216.ap-northeast-2.compute.internal</code></pre></div>
 <div class="scroll"><table>
 <thead><tr><th>Method</th><th>New nodes</th><th>Result</th></tr></thead>
 <tbody>
 <tr><td>Method 1 · One DaemonSet per size</td><td>4 m6i.large</td><td>Only <code>aws-node-large</code> ran on each, Ready in 32–34 s. Fleet IPs the same as method 2</td></tr>
-<tr><td>Method 2 · Kyverno injection</td><td>About 20, all sizes</td><td>All got the values for their size. The gate denied 2 early bindings</td></tr>
+<tr><td>Method 2 · Kyverno injection</td><td>About 20, all sizes</td><td>The gate denied 2 early bindings. In the rerun 1 of 8 got the defaults; with the value check in the gate, 16 of 16 got the right values</td></tr>
 </tbody>
 </table></div>
 <p class="cap"><b>Table 4.</b> Test 1 · Per-size injection</p>
@@ -353,13 +357,13 @@ html[data-lang="ko"] .bdk .l-en,html:not([data-lang="ko"]) .bdk .l-ko{display:no
 <div class="scroll"><table class="results">
 <thead><tr><th>Small-node values (WARM/MIN)</th><th>Of 10 new Pods, started at once</th><th>Last Pod Ready</th><th>Median</th></tr></thead>
 <tbody>
-<tr><td>4/6</td><td>4</td><td>16–29 s</td><td>12–13 s</td></tr>
+<tr><td>4/6</td><td>4</td><td>16–32 s</td><td>12–14 s</td></tr>
 <tr><td>3/3</td><td>3</td><td>29–43 s</td><td>12–14 s</td></tr>
-<tr><td>2/3</td><td>2</td><td>41–54 s</td><td>26 s</td></tr>
-<tr><td>1/3</td><td>1</td><td class="no">65–71 s</td><td>33–39 s</td></tr>
+<tr><td>2/3</td><td>2</td><td>29–54 s</td><td>13–26 s</td></tr>
+<tr><td>1/3</td><td>1</td><td class="no">65–83 s</td><td>30–40 s</td></tr>
 </tbody>
 </table></div>
-<p class="cap"><b>Table 6.</b> Test 3 · Pod start latency, regular Pods 3 → 13 on one m6i.large</p>
+<p class="cap"><b>Table 6.</b> Test 3 · Pod start latency, regular Pods 3 → 13 on one m6i.large. Ranges cover the runs on December 3 and December 4</p>
 <p>Every 5 seconds ipamd tops the pool back up to WARM spare IPs, and it doesn't count Pods that are waiting for an IP (<a href="https://github.com/aws/amazon-vpc-cni-k8s/blob/v1.23.3/pkg/ipamd/ipamd.go" target="_blank" rel="noopener"><code>datastoreTargetState()</code></a>). So as many Pods as there are spare IPs start at once, and the rest start WARM at a time about 12 seconds apart. Waiting Pods show <code>FailedCreatePodSandBox</code> events until they get an IP.</p>
 <p>Pods with security groups for Pods behave differently. On the same node, with <code>ENABLE_POD_ENI=true</code> and a <code>SecurityGroupPolicy</code>, I scaled SGPP Pods from 0 to 9.</p>
 <div class="scroll"><table class="results">
@@ -370,7 +374,7 @@ html[data-lang="ko"] .bdk .l-en,html:not([data-lang="ko"]) .bdk .l-ko{display:no
 </tbody>
 </table></div>
 <p class="cap"><b>Table 7.</b> Test 3 · Pod start latency, SGPP Pods 0 → 9 on one m6i.large</p>
-<p>SGPP Pods get their IP from a branch ENI that the VPC Resource Controller attaches, so the warm values don't matter. A deleted SGPP Pod's branch ENI stays for a 60-second cooldown by default (<a href="https://github.com/aws/amazon-vpc-resource-controller-k8s/blob/master/docs/sgp/sgp_config_options.md" target="_blank" rel="noopener">SGP config options</a>). On a node at its branch ENI limit (9 on m6i.large), new SGPP Pods created right after deleting the old ones waited about 62 seconds, with either value. If SGPP Pods churn on small nodes, the branch ENI limit and this cooldown set the start time, not the warm values.</p>
+<p>SGPP Pods get their IP from a branch ENI that the VPC Resource Controller attaches, so the warm values don't matter. A deleted SGPP Pod's branch ENI stays for a 60-second cooldown by default (<a href="https://github.com/aws/amazon-vpc-resource-controller-k8s/blob/master/docs/sgp/sgp_config_options.md" target="_blank" rel="noopener">SGP config options</a>). On a node at its branch ENI limit (9 on m6i.large), new SGPP Pods created right after deleting the old ones waited 62 seconds in the first run and 123–124 seconds in the rerun, with either value. If SGPP Pods churn on small nodes, the branch ENI limit and this cooldown set the start time, not the warm values.</p>
 </div></section>
 
 <section class="sec" id="en-t4"><header class="sec-head"><p class="eyebrow">06</p><h2>Test 4 · Kyverno failure</h2></header><div class="prose">
@@ -436,7 +440,7 @@ html[data-lang="ko"] .bdk .l-en,html:not([data-lang="ko"]) .bdk .l-ko{display:no
   valueFrom:
     fieldRef:
       fieldPath: metadata.annotations['aws-vpc-cni/minimum-ip-target']</code></pre></div>
-<p>In this test Kyverno v1.20.0 rejected the older <code>kyverno.io/v1</code> <code>ClusterPolicy</code>, so I wrote the two policies as CEL policies. The values below are the ones from Test 2 (large 1/3, other sizes 4/6). Replace the table with your sizes.</p>
+<p>In this test Kyverno v1.20.0 rejected the older <code>kyverno.io/v1</code> <code>ClusterPolicy</code> ("Kyverno v1.20 removed execution of legacy kyverno.io policy types and no longer accepts create or update requests for them"), so I wrote the two policies as CEL policies. The values below are the ones from Test 2 (large 1/3, other sizes 4/6). Replace the table with your sizes.</p>
 <div class="snippet"><div class="snippet-bar"><span>yaml</span><button type="button" class="copy"><span class="i">Copy</span><span class="done">Copied</span></button></div><pre><code>apiVersion: policies.kyverno.io/v1
 kind: ValidatingPolicy
 metadata: { name: aws-node-size-gate }
@@ -453,9 +457,16 @@ spec:
   - { name: node, expression: 'resource.Get("v1", "nodes", "", object.target.name)' }
   - { name: size, expression: "variables.node.metadata.?labels[?'karpenter.k8s.aws/instance-size'].orValue('')" }
   - { name: nodegroup, expression: "variables.node.metadata.?labels[?'eks.amazonaws.com/nodegroup'].orValue('')" }
+  - { name: table, expression: '{"large": ["1", "3"], "4xlarge": ["4", "6"]}' }
+  - { name: v, expression: 'variables.table[?variables.size].orValue(["4", "6"])' }
   validations:
   - expression: variables.size != '' || variables.nodegroup != ''
     messageExpression: "'node ' + object.target.name + ' has no instance-size label yet'"
+  - expression: &gt;-
+      variables.size == '' || (
+      object.metadata.?annotations[?'aws-vpc-cni/warm-ip-target'].orValue('') == variables.v[0] &amp;&amp;
+      object.metadata.?annotations[?'aws-vpc-cni/minimum-ip-target'].orValue('') == variables.v[1])
+    messageExpression: "'values on the binding do not match size ' + variables.size + ' of node ' + object.target.name"
 ---
 apiVersion: policies.kyverno.io/v1
 kind: MutatingPolicy
@@ -480,7 +491,7 @@ spec:
         Object{metadata: Object.metadata{annotations: {
           "aws-vpc-cni/warm-ip-target": variables.v[0],
           "aws-vpc-cni/minimum-ip-target": variables.v[1]}}}</code></pre></div>
-<p>The gate lets managed node group nodes through on the <code>eks.amazonaws.com/nodegroup</code> label, because they have no Karpenter size label. The <code>orValue(["4", "6"])</code> is the default for sizes not in the table.</p>
+<p>The gate lets managed node group nodes through on the <code>eks.amazonaws.com/nodegroup</code> label, because they have no Karpenter size label. The <code>orValue(["4", "6"])</code> is the default for sizes not in the table. The gate keeps the same table, so its second rule can deny a binding whose values don't match the node's size; keep the two tables in sync.</p>
 <p>The policies read Nodes with <code>resource.Get()</code>. The default Kyverno install can't, and with failurePolicy Fail every aws-node binding was denied until I added this ClusterRole:</p>
 <div class="snippet"><div class="snippet-bar"><span>yaml</span><button type="button" class="copy"><span class="i">Copy</span><span class="done">Copied</span></button></div><pre><code>apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
@@ -519,7 +530,7 @@ rules:
 </div></section>
 
 <section class="sec" id="en-code"><header class="sec-head"><h2>Test code</h2></header><div class="prose">
-<p>The Terraform configuration, Kubernetes manifests and scripts are in the blog repository under <a href="https://github.com/blackdog0403/blackdog0403.github.io/tree/master/demos/vpc-cni-warmip-kyverno" target="_blank" rel="noopener">demos/vpc-cni-warmip-kyverno</a>. The README maps each script's output to the tests above. Steps I ran by hand during the test are written down there as scripts, in the order in which I ran them. The code creates billable resources (an EKS control plane, a NAT gateway, a t3.large node, and m6i nodes while tests run). When you are done, delete the test Pods and namespaces first so no ENIs are left behind, then run <code>terraform destroy</code>.</p>
+<p>The Terraform configuration, Kubernetes manifests and scripts are in the blog repository under <a href="https://github.com/blackdog0403/blackdog0403.github.io/tree/master/demos/vpc-cni-warmip-kyverno" target="_blank" rel="noopener">demos/vpc-cni-warmip-kyverno</a>. The README maps each script's output to the tests above. I reran every script in the README's order on the test cluster on December 4, 2026 (UTC) and fixed what broke. The code creates billable resources (an EKS control plane, a NAT gateway, a t3.large node, and m6i nodes while tests run). When you are done, delete the test Pods and namespaces first so no ENIs are left behind, then run <code>terraform destroy</code>.</p>
 </div></section>
 
 <section class="sec" id="en-refs"><header class="sec-head"><h2>References</h2></header><div class="prose">
@@ -573,22 +584,22 @@ rules:
 <!-- /bdk:fig1.ko -->
 </figure>
 <p class="cap"><b>그림 1.</b> Kyverno로 aws-node에 크기별 값을 넣는 흐름(방법 2). 1 Karpenter가 노드를 띄우고 label을 붙임. 2 aws-node binding이 Kyverno로 감. 3 크기 label이 생길 때까지 gate가 거부. 4 값을 annotation으로 붙임. 5 API 서버가 Pod로 복사. 6 aws-node가 downward API로 읽음.</p>
-<p>#3630 코멘트는 값을 노드 label에 적어 두고 Kyverno가 그 label을 aws-node Pod로 복사하는 방식이고, env는 EKS add-on의 <code>extraEnv</code>로 넣습니다. 그런데 Karpenter는 직접 정한 label을 NodePool 단위로 붙여서, 크기별 label을 쓰려면 크기마다 NodePool을 나눠야 합니다. 그래서 저는 값을 정책 안의 표로 두고 instance-size label로 골라 binding 때 넣도록 바꿨습니다. 방법 2에는 정책이 두 개 들어갑니다. 노드에 크기 label이 없으면 배치를 막는 gate와, 값을 붙이는 mutation입니다. 둘 다 <code>kube-system</code>의 <code>aws-node-*</code> binding에만 걸려서 다른 Pod는 이 정책의 영향을 받지 않습니다.</p>
+<p>#3630 코멘트는 값을 노드 label에 적어 두고 Kyverno가 그 label을 aws-node Pod로 복사하는 방식이고, env는 EKS add-on의 <code>extraEnv</code>로 넣습니다. 그런데 Karpenter는 직접 정한 label을 NodePool 단위로 붙여서, 크기별 label을 쓰려면 크기마다 NodePool을 나눠야 합니다. 그래서 저는 값을 정책 안의 표로 두고 instance-size label로 골라 binding 때 넣도록 바꿨습니다. 방법 2에는 정책이 두 개 들어갑니다. 값을 붙이는 mutation과, 노드에 크기 label이 없거나 붙은 값이 노드 크기와 맞지 않으면 배치를 막는 gate입니다. 둘 다 <code>kube-system</code>의 <code>aws-node-*</code> binding에만 걸려서 다른 Pod는 이 정책의 영향을 받지 않습니다.</p>
 </div></section>
 
 <section class="sec" id="ko-s2"><header class="sec-head"><p class="eyebrow">01</p><h2>여섯 가지 테스트 결과</h2></header><div class="prose">
 <div class="scroll"><table class="results">
 <thead><tr><th>테스트</th><th>확인한 것</th><th>결과</th></tr></thead>
 <tbody>
-<tr><td>테스트 1 · 크기별 값 주입</td><td>방법 1, 방법 2로 Karpenter 새 노드 띄우기</td><td>새 노드마다 크기에 맞는 값이 들어감. 크기 label보다 먼저 온 binding 2건은 gate가 막음</td></tr>
+<tr><td>테스트 1 · 크기별 값 주입</td><td>방법 1, 방법 2로 Karpenter 새 노드 띄우기</td><td>크기 label보다 먼저 온 binding 2건은 gate가 막음. 다시 돌릴 때 새 노드 8대 중 1대가 기본값으로 떴고, gate에 값 확인을 더한 뒤 새 노드 16대 모두 맞는 값</td></tr>
 <tr><td>테스트 2 · 작은 노드 IP 절감</td><td>작은 노드 8대, 노드당 일반 Pod 3개, 4/6과 1/3 비교</td><td>서브넷 IP 64 → 40개 (노드당 IP 7 → 4개)</td></tr>
-<tr><td>테스트 3 · Pod 시작 지연</td><td>작은 노드 한 대에서 일반 Pod 3 → 13개, SGPP Pod 0 → 9개</td><td>1/3이면 마지막 일반 Pod Ready까지 65~71초(4/6은 16~29초). SGPP Pod는 두 값 모두 2~4초</td></tr>
+<tr><td>테스트 3 · Pod 시작 지연</td><td>작은 노드 한 대에서 일반 Pod 3 → 13개, SGPP Pod 0 → 9개</td><td>1/3이면 마지막 일반 Pod Ready까지 65~83초(4/6은 16~32초). SGPP Pod는 두 값 모두 2~4초</td></tr>
 <tr><td>테스트 4 · Kyverno 장애</td><td>Kyverno 응답 불가(Fail, Ignore), replica 0</td><td>Fail: Kyverno가 돌아올 때까지 새 노드 NotReady. Ignore와 replica 0: aws-node가 기본값으로 뜸</td></tr>
 <tr><td>테스트 5 · 값 설정 실수</td><td>기본값 없이 표에 없는 크기, 값 0/0과 0/3</td><td>기본값이 없을 때와 0/0은 기본값으로 돌아감. 0/3은 새 Pod 10개가 5분 넘게 IP를 못 받음</td></tr>
 <tr><td>테스트 6 · 값 변경과 업그레이드</td><td>값 바꾸기, <code>kubectl apply</code>와 <code>kubectl replace</code> 업그레이드</td><td>값은 aws-node 재시작 뒤 반영, ping 손실 없음. <code>replace</code>는 값을 지움(방법 2), <code>apply</code>는 크기 분리를 지움(방법 1)</td></tr>
 </tbody>
 </table></div>
-<p class="cap"><b>표 2.</b> 테스트 결과. 서울 리전(ap-northeast-2), 2026년 12월 2~3일, Amazon EKS 1.36, 직접 관리하는 VPC CNI v1.23.3, Karpenter v1.15.3, Kyverno v1.20.0</p>
+<p class="cap"><b>표 2.</b> 테스트 결과. 서울 리전(ap-northeast-2), 2026년 12월 2~4일, Amazon EKS 1.36, 직접 관리하는 VPC CNI v1.23.3, Karpenter v1.15.3, Kyverno v1.20.0</p>
 </div></section>
 
 <section class="sec" id="ko-s3"><header class="sec-head"><p class="eyebrow">02</p><h2>테스트 환경</h2></header><div class="prose">
@@ -614,11 +625,15 @@ rules:
   admission webhook "vpol.validate.kyverno.svc-fail-finegrained-aws-node-size-gate" denied the request:
   Policy aws-node-size-gate failed: node ip-10-70-22-229.ap-northeast-2.compute.internal has no instance-size label yet</code></pre></div>
 <p>1/3 정책을 넣은 상태로 작은 노드 8대를 새로 바꿔 띄웠을 때는 8대 모두 annotation이 1/3이었고, gate가 막은 건은 없었고, NodeClaim을 만든 뒤 27~33초에 Ready가 됐습니다.</p>
+<p>12월 4일에 스크립트를 모두 다시 돌렸을 때는 새 작은 노드 8대 중 1대가 1/3이 아니라 4/6으로 떴는데, gate는 한 번도 막지 않았습니다. mutation이 gate보다 먼저 실행되고 둘 다 <code>resource.Get()</code>으로 Node를 따로 읽으니까, 두 번 읽는 사이에 크기 label이 붙은 것으로 보입니다. mutation은 크기를 못 봐서 기본값을 넣었고, gate는 label을 봐서 통과시킨 거죠. validating admission은 mutation이 끝난 객체를 보기 때문에, gate에 Binding의 annotation이 노드 크기의 값과 같은지 비교하는 규칙을 하나 더 넣었습니다. 확인을 위해 mutation은 2/3, gate는 1/3로 일부러 다르게 두었더니 binding이 15번 거부됐고, 둘을 1/3로 맞추자 10초 안에 1/3으로 배치됐습니다. 새 규칙을 넣은 뒤 작은 노드 8대를 두 번 더 새로 띄웠을 때는 모두 1/3이었습니다. 다만 이때는 경합이 다시 생기지 않아서 새 규칙이 실제로 막은 건은 없었습니다.</p>
+<div class="snippet"><div class="snippet-bar"><span>두 정책의 값을 일부러 다르게 했을 때 aws-node 스케줄링 이벤트 (시각, Pod, 횟수, 메시지)</span><button type="button" class="copy"><span class="i">Copy</span><span class="done">Copied</span></button></div><pre><code>2026-12-04T00:24:31Z  aws-node-s88wr  15  running Bind plugin "DefaultBinder":
+  admission webhook "vpol.validate.kyverno.svc-fail-finegrained-aws-node-size-gate" denied the request:
+  Policy aws-node-size-gate failed: values on the binding do not match size large of node ip-10-70-23-216.ap-northeast-2.compute.internal</code></pre></div>
 <div class="scroll"><table>
 <thead><tr><th>방법</th><th>새 노드</th><th>결과</th></tr></thead>
 <tbody>
 <tr><td>방법 1 · DaemonSet 분리</td><td>m6i.large 4대</td><td>4대 모두 <code>aws-node-large</code>만 뜨고 32~34초에 Ready. 전체 IP 수는 방법 2와 같음</td></tr>
-<tr><td>방법 2 · Kyverno 주입</td><td>약 20대, 모든 크기</td><td>모두 크기에 맞는 값을 받음. 먼저 온 binding 2건은 gate가 막음</td></tr>
+<tr><td>방법 2 · Kyverno 주입</td><td>약 20대, 모든 크기</td><td>먼저 온 binding 2건은 gate가 막음. 다시 돌릴 때 8대 중 1대가 기본값, gate에 값 확인을 더한 뒤 16대 모두 맞는 값</td></tr>
 </tbody>
 </table></div>
 <p class="cap"><b>표 4.</b> 테스트 1 · 크기별 값 주입</p>
@@ -649,13 +664,13 @@ rules:
 <div class="scroll"><table class="results">
 <thead><tr><th>작은 노드 값 (WARM/MIN)</th><th>새 Pod 10개 중 바로 뜬 수</th><th>마지막 Pod Ready까지</th><th>중앙값</th></tr></thead>
 <tbody>
-<tr><td>4/6</td><td>4</td><td>16~29초</td><td>12~13초</td></tr>
+<tr><td>4/6</td><td>4</td><td>16~32초</td><td>12~14초</td></tr>
 <tr><td>3/3</td><td>3</td><td>29~43초</td><td>12~14초</td></tr>
-<tr><td>2/3</td><td>2</td><td>41~54초</td><td>26초</td></tr>
-<tr><td>1/3</td><td>1</td><td class="no">65~71초</td><td>33~39초</td></tr>
+<tr><td>2/3</td><td>2</td><td>29~54초</td><td>13~26초</td></tr>
+<tr><td>1/3</td><td>1</td><td class="no">65~83초</td><td>30~40초</td></tr>
 </tbody>
 </table></div>
-<p class="cap"><b>표 6.</b> 테스트 3 · Pod 시작 지연, m6i.large 한 대에서 일반 Pod 3 → 13개</p>
+<p class="cap"><b>표 6.</b> 테스트 3 · Pod 시작 지연, m6i.large 한 대에서 일반 Pod 3 → 13개. 12월 3일과 4일 두 번 측정한 범위입니다</p>
 <p>ipamd는 5초마다 예비 IP를 WARM 개수만큼 다시 채우는데, IP를 기다리는 Pod 수는 세지 않습니다(<a href="https://github.com/aws/amazon-vpc-cni-k8s/blob/v1.23.3/pkg/ipamd/ipamd.go" target="_blank" rel="noopener"><code>datastoreTargetState()</code></a>). 그래서 예비 IP 수만큼은 바로 뜨고, 나머지는 WARM 개수씩 약 12초 간격으로 뜹니다. 기다리는 Pod에는 IP를 받을 때까지 <code>FailedCreatePodSandBox</code> 이벤트가 찍힙니다.</p>
 <p>Pod 보안 그룹을 쓰는 Pod는 다르게 동작합니다. 같은 노드에서 <code>ENABLE_POD_ENI=true</code>와 <code>SecurityGroupPolicy</code>를 넣고 SGPP Pod를 0개에서 9개로 늘렸습니다.</p>
 <div class="scroll"><table class="results">
@@ -666,7 +681,7 @@ rules:
 </tbody>
 </table></div>
 <p class="cap"><b>표 7.</b> 테스트 3 · Pod 시작 지연, m6i.large 한 대에서 SGPP Pod 0 → 9개</p>
-<p>SGPP Pod는 VPC Resource Controller가 붙여 주는 branch ENI로 IP를 받아서 warm 값과 관계가 없습니다. 다만 지운 SGPP Pod의 branch ENI는 기본 60초 cooldown 동안 남아 있습니다(<a href="https://github.com/aws/amazon-vpc-resource-controller-k8s/blob/master/docs/sgp/sgp_config_options.md" target="_blank" rel="noopener">SGP 설정 옵션</a>). 그래서 branch ENI 한도가 찬 노드(m6i.large는 9개)에서 SGPP Pod를 지우자마자 새로 띄우면 두 값 모두 약 62초를 기다렸습니다. 작은 노드에서 SGPP Pod 교체가 잦다면, 시작 시간을 정하는 건 warm 값이 아니라 branch ENI 한도와 이 cooldown입니다.</p>
+<p>SGPP Pod는 VPC Resource Controller가 붙여 주는 branch ENI로 IP를 받아서 warm 값과 관계가 없습니다. 다만 지운 SGPP Pod의 branch ENI는 기본 60초 cooldown 동안 남아 있습니다(<a href="https://github.com/aws/amazon-vpc-resource-controller-k8s/blob/master/docs/sgp/sgp_config_options.md" target="_blank" rel="noopener">SGP 설정 옵션</a>). 그래서 branch ENI 한도가 찬 노드(m6i.large는 9개)에서 SGPP Pod를 지우자마자 새로 띄우면 두 값 모두 처음 측정에서는 62초, 다시 돌렸을 때는 123~124초를 기다렸습니다. 작은 노드에서 SGPP Pod 교체가 잦다면, 시작 시간을 정하는 건 warm 값이 아니라 branch ENI 한도와 이 cooldown입니다.</p>
 </div></section>
 
 <section class="sec" id="ko-t4"><header class="sec-head"><p class="eyebrow">06</p><h2>테스트 4 · Kyverno 장애</h2></header><div class="prose">
@@ -732,7 +747,7 @@ rules:
   valueFrom:
     fieldRef:
       fieldPath: metadata.annotations['aws-vpc-cni/minimum-ip-target']</code></pre></div>
-<p>이번 테스트에서 Kyverno v1.20.0은 예전 <code>kyverno.io/v1</code> <code>ClusterPolicy</code> 생성을 거부해서, 정책 두 개를 CEL 정책으로 썼습니다. 아래 값은 테스트 2에서 쓴 값(large 1/3, 그 밖의 크기 4/6)이니 표는 쓰시는 크기에 맞게 바꾸세요.</p>
+<p>이번 테스트에서 Kyverno v1.20.0은 예전 <code>kyverno.io/v1</code> <code>ClusterPolicy</code> 생성을 거부해서("Kyverno v1.20 removed execution of legacy kyverno.io policy types and no longer accepts create or update requests for them"), 정책 두 개를 CEL 정책으로 썼습니다. 아래 값은 테스트 2에서 쓴 값(large 1/3, 그 밖의 크기 4/6)이니 표는 쓰시는 크기에 맞게 바꾸세요.</p>
 <div class="snippet"><div class="snippet-bar"><span>yaml</span><button type="button" class="copy"><span class="i">Copy</span><span class="done">Copied</span></button></div><pre><code>apiVersion: policies.kyverno.io/v1
 kind: ValidatingPolicy
 metadata: { name: aws-node-size-gate }
@@ -749,9 +764,16 @@ spec:
   - { name: node, expression: 'resource.Get("v1", "nodes", "", object.target.name)' }
   - { name: size, expression: "variables.node.metadata.?labels[?'karpenter.k8s.aws/instance-size'].orValue('')" }
   - { name: nodegroup, expression: "variables.node.metadata.?labels[?'eks.amazonaws.com/nodegroup'].orValue('')" }
+  - { name: table, expression: '{"large": ["1", "3"], "4xlarge": ["4", "6"]}' }
+  - { name: v, expression: 'variables.table[?variables.size].orValue(["4", "6"])' }
   validations:
   - expression: variables.size != '' || variables.nodegroup != ''
     messageExpression: "'node ' + object.target.name + ' has no instance-size label yet'"
+  - expression: &gt;-
+      variables.size == '' || (
+      object.metadata.?annotations[?'aws-vpc-cni/warm-ip-target'].orValue('') == variables.v[0] &amp;&amp;
+      object.metadata.?annotations[?'aws-vpc-cni/minimum-ip-target'].orValue('') == variables.v[1])
+    messageExpression: "'values on the binding do not match size ' + variables.size + ' of node ' + object.target.name"
 ---
 apiVersion: policies.kyverno.io/v1
 kind: MutatingPolicy
@@ -776,7 +798,7 @@ spec:
         Object{metadata: Object.metadata{annotations: {
           "aws-vpc-cni/warm-ip-target": variables.v[0],
           "aws-vpc-cni/minimum-ip-target": variables.v[1]}}}</code></pre></div>
-<p>관리형 노드 그룹 노드에는 Karpenter 크기 label이 없어서, gate는 <code>eks.amazonaws.com/nodegroup</code> label로 통과시킵니다. <code>orValue(["4", "6"])</code>가 표에 없는 크기의 기본값입니다.</p>
+<p>관리형 노드 그룹 노드에는 Karpenter 크기 label이 없어서, gate는 <code>eks.amazonaws.com/nodegroup</code> label로 통과시킵니다. <code>orValue(["4", "6"])</code>가 표에 없는 크기의 기본값입니다. gate도 같은 표를 가지고 있어야 두 번째 규칙으로 값이 노드 크기와 맞지 않는 binding을 막을 수 있으니, 두 표를 항상 같이 고치세요.</p>
 <p>정책이 <code>resource.Get()</code>으로 Node를 읽는데, Kyverno 기본 설치에는 그 권한이 없습니다. failurePolicy Fail 상태에서 aws-node binding이 전부 거부되다가, 아래 ClusterRole을 넣고 나서야 풀렸습니다.</p>
 <div class="snippet"><div class="snippet-bar"><span>yaml</span><button type="button" class="copy"><span class="i">Copy</span><span class="done">Copied</span></button></div><pre><code>apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
@@ -815,7 +837,7 @@ rules:
 </div></section>
 
 <section class="sec" id="ko-code"><header class="sec-head"><h2>테스트 코드</h2></header><div class="prose">
-<p>Terraform 구성, Kubernetes 매니페스트, 스크립트는 블로그 저장소의 <a href="https://github.com/blackdog0403/blackdog0403.github.io/tree/master/demos/vpc-cni-warmip-kyverno" target="_blank" rel="noopener">demos/vpc-cni-warmip-kyverno</a>에 있습니다. README에 스크립트 출력과 위 테스트의 대응표가 있구요, 테스트 때 손으로 실행한 단계도 실행한 순서대로 스크립트로 옮겨 두었습니다. 비용이 나가는 리소스(EKS control plane, NAT gateway, t3.large 노드, 테스트 중에는 m6i 노드)를 만드니까, 다 쓰고 나면 ENI가 남지 않게 테스트 Pod와 네임스페이스부터 지운 뒤 <code>terraform destroy</code>를 실행하세요.</p>
+<p>Terraform 구성, Kubernetes 매니페스트, 스크립트는 블로그 저장소의 <a href="https://github.com/blackdog0403/blackdog0403.github.io/tree/master/demos/vpc-cni-warmip-kyverno" target="_blank" rel="noopener">demos/vpc-cni-warmip-kyverno</a>에 있습니다. README에 스크립트 출력과 위 테스트의 대응표가 있구요, 2026년 12월 4일(UTC)에 README 순서대로 모든 스크립트를 테스트 클러스터에서 다시 돌렸고, 그때 찾은 문제는 고쳐 두었습니다. 비용이 나가는 리소스(EKS control plane, NAT gateway, t3.large 노드, 테스트 중에는 m6i 노드)를 만드니까, 다 쓰고 나면 ENI가 남지 않게 테스트 Pod와 네임스페이스부터 지운 뒤 <code>terraform destroy</code>를 실행하세요.</p>
 </div></section>
 
 <section class="sec" id="ko-refs"><header class="sec-head"><h2>참고 자료</h2></header><div class="prose">
