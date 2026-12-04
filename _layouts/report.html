@@ -51,6 +51,9 @@ layout: post
     if (!frame) return;
     var observer = null;
     var fitted = false;
+    /* Deep link (#section) being followed: re-scrolled while the report still changes height. */
+    var hashTarget = null;
+    var hashUntil = 0;
     var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     /* Pass ?lang=en|ko of the post page on to the report. */
@@ -118,15 +121,28 @@ layout: post
         frame.setAttribute('scrolling', 'no');
         d.documentElement.style.overflow = 'hidden';
       }
+      followHash(d);
     }
 
-    function scrollToTarget(d, id) {
+    function scrollToTarget(d, id, instant) {
       var el = d.getElementById(id);
       if (!el) return;
       var top = frame.getBoundingClientRect().top + window.pageYOffset + el.getBoundingClientRect().top;
       /* Leave room for Chirpy's sticky top bar. */
-      window.scrollTo({ top: top - 64, behavior: reduceMotion ? 'auto' : 'smooth' });
+      window.scrollTo({ top: top - 64, behavior: instant || reduceMotion ? 'auto' : 'smooth' });
     }
+
+    /* Fonts and figures keep changing the report's height for a moment after load, which moves the
+       target. Until the reader scrolls or 3 s pass, scroll to the deep-link target again after every fit. */
+    function followHash(d) {
+      if (!hashTarget || !fitted) return;
+      if (Date.now() > hashUntil) { hashTarget = null; return; }
+      var id = hashTarget;
+      requestAnimationFrame(function () { if (hashTarget) scrollToTarget(d, langId(d, id), true); });
+    }
+    ['wheel', 'touchstart', 'keydown', 'mousedown'].forEach(function (ev) {
+      window.addEventListener(ev, function () { hashTarget = null; }, { passive: true });
+    });
 
     frame.addEventListener('load', function () {
       var d = doc();
@@ -150,7 +166,11 @@ layout: post
 
       /* Forward the post page's #hash to the report: scroll to that section. */
       var id = hashId();
-      if (id && fitted) scrollToTarget(d, langId(d, id));
+      if (id) {
+        hashTarget = id;
+        hashUntil = Date.now() + 3000;
+        followHash(d);
+      }
 
       /* The iframe does not scroll itself, so handle in-page links in the parent, and open other links in the top window instead of inside the frame. */
       d.addEventListener('click', function (e) {
