@@ -192,7 +192,7 @@ html[data-lang="ko"] .bdk .l-en,html:not([data-lang="ko"]) .bdk .l-ko{display:no
 </nav>
 
 <header class="masthead">
-<div class="meta-top"><span><span class="l-ko">게시 2026-11-24</span><span class="l-en">Published 2026-11-24</span></span><span><span class="l-ko">업데이트 2026-12-03</span><span class="l-en">Updated 2026-12-03</span></span><span>Networking</span><span><span class="l-ko">읽는 시간 11분</span><span class="l-en">11 min read</span></span></div>
+<div class="meta-top"><span><span class="l-ko">게시 2026-11-24</span><span class="l-en">Published 2026-11-24</span></span><span><span class="l-ko">업데이트 2026-12-04</span><span class="l-en">Updated 2026-12-04</span></span><span>Networking</span><span><span class="l-ko">읽는 시간 11분</span><span class="l-en">11 min read</span></span></div>
 <h1><span class="l-ko">Transit Gateway 보안 그룹 참조는 Pod 보안 그룹에서도 동작합니다</span><span class="l-en">Transit Gateway security group referencing works with security groups for Pods</span></h1>
 <p class="thesis"><span class="l-ko">AWS Transit Gateway(TGW)에서 보안 그룹 참조를 켜면, 같은 TGW에 연결된 다른 VPC의 보안 그룹을 인바운드 규칙의 출발지로 지정할 수 있습니다. 그런데 Amazon EKS의 Pod 보안 그룹(Security Groups for Pods)처럼 Pod마다 따로 붙는 branch ENI의 보안 그룹까지 이렇게 참조할 수 있는지는 문서에 나와 있지 않습니다. 그래서 서울 리전에서 직접 테스트해 봤는데요, strict 모드에서는 Pod 보안 그룹 하나만 출발지로 지정한 규칙으로 TGW 너머의 접속이 허용됐습니다. standard 모드에서 <code>AWS_VPC_K8S_CNI_EXTERNALSNAT=false</code>로 두면 트래픽이 노드 IP로 나가는데, 이때는 Pod 보안 그룹이 아니라 노드 보안 그룹 규칙에 따라 허용되거나 차단됩니다. 그리고 VPC A 안의 경로에 Network Firewall endpoint를 두었더니 같은 Pod 보안 그룹 규칙으로는 더 이상 접속이 허용되지 않았습니다.</span><span class="l-en">With security group referencing turned on in AWS Transit Gateway (TGW), an inbound rule can name a security group from another VPC attached to the same TGW as its source. The documentation does not say whether this also works for a security group attached to a Pod's own branch ENI, which is how Amazon EKS security groups for Pods work. I tested it in the Seoul Region. In strict mode, a rule whose only source was the Pod security group allowed the connection across the TGW. In standard mode with <code>AWS_VPC_K8S_CNI_EXTERNALSNAT=false</code>, the traffic left with the node IP and was judged by the node security group instead. With a Network Firewall endpoint inside VPC A on the path, the same Pod security group rule no longer allowed the connection.</span></p>
 <div class="tags"><span>#Transit Gateway</span><span>#Security group referencing</span><span>#Amazon EKS</span><span>#Security groups for Pods</span><span>#Amazon VPC CNI</span><span>#AWS Network Firewall</span></div>
@@ -406,6 +406,16 @@ srcaddr      dstaddr     dstport  action
 
 srcaddr      dstaddr      dstport  action  direction
 10.50.1.123  10.60.1.140  8080     REJECT  ingress   # NFW test · NFW endpoint path inside the VPC</code></pre></div>
+<p>To confirm that this traffic really went through the firewall endpoint, I ran the published test code again on December 4, 2026. The result was the same: a timeout, and a REJECT in the VPC B Flow Logs with the Pod IP as the source. This time I also waited for the firewall's own flow log. The firewall wrote its record about six minutes after the attempt, when the flow timed out.</p>
+<div class="snippet"><div class="snippet-bar"><span>text (December 4, 2026 re-run)</span><button type="button" class="copy"><span class="i">Copy</span><span class="done">Copied</span></button></div><pre><code># VPC B Flow Logs
+srcaddr      dstaddr      srcport  dstport  action
+10.50.1.247  10.60.1.132  48752    8080     REJECT
+
+# Network Firewall flow log, same connection (excerpt)
+"src_ip":"10.50.1.247","src_port":48752,"dest_ip":"10.60.1.132","dest_port":8080,
+"tcp":{"tcp_flags":"02","syn":true},
+"netflow":{"pkts":5,"state":"new","reason":"timeout"}</code></pre></div>
+<p>The source port is the same as in the REJECT line, so this one connection passed the firewall endpoint and was then rejected at the target in VPC B. The firewall saw only SYN packets because the connection never opened.</p>
 <p>Flow Logs show the Pod IP, so unlike Test 4 · Standard mode + EXTERNALSNAT=false, the source was not SNATed. The rule that allowed Test 1 · Pod with sg-pod did not allow this Pod; the only setting I changed from Test 1 was the firewall endpoint on the path. In this test, the Pod security group reference did not match on the path through an in-VPC Network Firewall endpoint. That is consistent with the two blog posts. I tested only a firewall endpoint in the source VPC with no rules.</p>
 </div></section>
 
@@ -436,7 +446,7 @@ srcaddr      dstaddr      dstport  action  direction
 </div></section>
 
 <section class="sec" id="en-code"><header class="sec-head"><h2>Test code</h2></header><div class="prose">
-<p>The Terraform configuration and scripts that produced these results are in the blog repository under <a href="https://github.com/blackdog0403/blackdog0403.github.io/tree/master/demos/tgw-sg-referencing-pods" target="_blank" rel="noopener">demos/tgw-sg-referencing-pods</a>. They create billable resources (an EKS control plane, a NAT gateway, TGW attachments, and two instances), so run <code>terraform destroy</code> when you are done. <code>nfw_enabled = true</code> adds the Network Firewall for the NFW test · NFW endpoint path inside the VPC (<code>run-test-nfw.sh</code>), and the firewall endpoint is billed per hour as well.</p>
+<p>The Terraform configuration and scripts that produced these results are in the blog repository under <a href="https://github.com/blackdog0403/blackdog0403.github.io/tree/master/demos/tgw-sg-referencing-pods" target="_blank" rel="noopener">demos/tgw-sg-referencing-pods</a>. They create billable resources (an EKS control plane, a NAT gateway, TGW attachments, and two instances), so run <code>terraform destroy</code> when you are done. <code>nfw_enabled = true</code> adds the Network Firewall for the NFW test · NFW endpoint path inside the VPC (<code>run-test-nfw.sh</code>), and the firewall endpoint is billed per hour as well. On December 4, 2026 I ran the published code from start to finish once more, and every test gave the same result as above.</p>
 </div></section>
 
 <section class="sec" id="en-refs"><header class="sec-head"><h2>References</h2></header><div class="prose">
@@ -620,6 +630,16 @@ srcaddr      dstaddr     dstport  action
 
 srcaddr      dstaddr      dstport  action  direction
 10.50.1.123  10.60.1.140  8080     REJECT  ingress   # NFW 테스트 · VPC 안 NFW endpoint 경로</code></pre></div>
+<p>그럼 이 트래픽이 정말 방화벽 endpoint를 지나갔는지도 궁금하실 텐데요, 그래서 2026년 12월 4일에 공개한 테스트 코드로 한 번 더 돌려 봤습니다. 결과는 같았습니다. timeout이 났고, VPC B Flow Logs에는 Pod IP를 출발지로 REJECT가 찍혔습니다. 이번에는 방화벽 자체 flow log도 기다려서 확인했는데요, 방화벽은 연결이 timeout으로 끝난 시점, 그러니까 시도하고 약 6분 뒤에 기록을 남겼습니다.</p>
+<div class="snippet"><div class="snippet-bar"><span>text (2026년 12월 4일 재실행)</span><button type="button" class="copy"><span class="i">복사</span><span class="done">복사됨</span></button></div><pre><code># VPC B Flow Logs
+srcaddr      dstaddr      srcport  dstport  action
+10.50.1.247  10.60.1.132  48752    8080     REJECT
+
+# Network Firewall flow log, 같은 연결 (일부)
+"src_ip":"10.50.1.247","src_port":48752,"dest_ip":"10.60.1.132","dest_port":8080,
+"tcp":{"tcp_flags":"02","syn":true},
+"netflow":{"pkts":5,"state":"new","reason":"timeout"}</code></pre></div>
+<p>출발지 포트가 REJECT 줄과 같으니, 같은 연결이 방화벽 endpoint를 지나간 뒤 VPC B의 대상에서 거부된 겁니다. 연결이 맺어지지 않았기 때문에 방화벽에는 SYN 패킷만 기록됐구요.</p>
 <p>Flow Logs에는 Pod IP가 찍혔으니, 테스트 4 · standard 모드 + EXTERNALSNAT=false처럼 출발지가 SNAT된 건 아닙니다. 테스트 1 · sg-pod가 붙은 Pod를 허용했던 규칙이 이번 Pod는 허용하지 않았고, 테스트 1과 비교해 설정에서 바꾼 건 경로에 넣은 방화벽 endpoint뿐이었습니다. 결국 이번 테스트에서는 VPC 안의 Network Firewall endpoint를 거치는 경로에서 Pod 보안 그룹 참조가 적용되지 않았고, 두 블로그 글의 설명과도 맞는 결과였습니다. 다만 제가 테스트한 건 출발지 VPC 안에 둔, 규칙 없는 방화벽 endpoint뿐이라는 점은 감안해 주세요.</p>
 </div></section>
 
@@ -650,7 +670,7 @@ srcaddr      dstaddr      dstport  action  direction
 </div></section>
 
 <section class="sec" id="ko-code"><header class="sec-head"><h2>테스트 코드</h2></header><div class="prose">
-<p>이 결과를 만든 Terraform 코드와 스크립트는 블로그 저장소의 <a href="https://github.com/blackdog0403/blackdog0403.github.io/tree/master/demos/tgw-sg-referencing-pods" target="_blank" rel="noopener">demos/tgw-sg-referencing-pods</a>에 올려 두었으니 직접 돌려 보실 분은 참고하시면 될 것 같습니다. 다만 EKS 컨트롤 플레인, NAT 게이트웨이, TGW attachment, 인스턴스 2대처럼 비용이 드는 리소스를 만들기 때문에, 테스트가 끝나면 꼭 <code>terraform destroy</code>로 지워 주세요. <code>nfw_enabled = true</code>로 두면 NFW 테스트 · VPC 안 NFW endpoint 경로에 쓰는 Network Firewall이 추가되는데(<code>run-test-nfw.sh</code>), 방화벽 endpoint에도 시간당 요금이 붙는다는 점 참고해 주세요.</p>
+<p>이 결과를 만든 Terraform 코드와 스크립트는 블로그 저장소의 <a href="https://github.com/blackdog0403/blackdog0403.github.io/tree/master/demos/tgw-sg-referencing-pods" target="_blank" rel="noopener">demos/tgw-sg-referencing-pods</a>에 올려 두었으니 직접 돌려 보실 분은 참고하시면 될 것 같습니다. 다만 EKS 컨트롤 플레인, NAT 게이트웨이, TGW attachment, 인스턴스 2대처럼 비용이 드는 리소스를 만들기 때문에, 테스트가 끝나면 꼭 <code>terraform destroy</code>로 지워 주세요. <code>nfw_enabled = true</code>로 두면 NFW 테스트 · VPC 안 NFW endpoint 경로에 쓰는 Network Firewall이 추가되는데(<code>run-test-nfw.sh</code>), 방화벽 endpoint에도 시간당 요금이 붙는다는 점 참고해 주세요. 2026년 12월 4일에 공개한 코드 그대로 처음부터 끝까지 한 번 더 돌려 봤는데, 모든 테스트가 위와 같은 결과를 냈습니다.</p>
 </div></section>
 
 <section class="sec" id="ko-refs"><header class="sec-head"><h2>참고 자료</h2></header><div class="prose">
