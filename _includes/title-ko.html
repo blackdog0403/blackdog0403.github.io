@@ -5,6 +5,9 @@
   archives, tags, categories, "Recently Updated" and related posts. A link is swapped only when its
   text is exactly the English title, so other links to the post stay as they are. Home cards also
   show `excerpt_ko` as their summary. Meta tags, the feed and search stay in English.
+  The home page always uses the Korean titles: home.html renders title_ko on the cards, and this
+  script swaps the other links there (such as "Recently Updated") for every reader. The summaries
+  on the home page still follow the reader's choice.
   Keep script comments in /* */ form: Chirpy's compress layout joins lines in production.
 {%- endcomment -%}
 {%- assign ko_posts = site.posts | where_exp: 'p', 'p.title_ko' -%}
@@ -13,7 +16,8 @@
   (function () {
     var lang = null;
     try { lang = localStorage.getItem('blog-lang'); } catch (e) {}
-    if (lang !== 'ko') return;
+    var home = {{ page.layout | jsonify }} === 'home';
+    if (lang !== 'ko' && !home) return;
     var posts = {
       {%- for p in ko_posts -%}
       {{ p.url | relative_url | jsonify }}: { en: {{ p.title | jsonify }}, ko: {{ p.title_ko | jsonify }}, summary: {{ p.excerpt_ko | default: '' | jsonify }} }{% unless forloop.last %},{% endunless %}
@@ -26,6 +30,7 @@
         a.textContent = p.ko;
         a.setAttribute('lang', 'ko');
       });
+      if (lang !== 'ko') return;
       document.querySelectorAll('#post-list .card-wrapper').forEach(function (card) {
         var link = card.querySelector('a.post-link');
         var p = link && posts[link.getAttribute('href')];
