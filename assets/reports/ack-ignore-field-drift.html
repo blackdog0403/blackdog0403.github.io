@@ -408,10 +408,10 @@ featureGates:
 </ul>
 <!-- RESULT:TEST-E -->
 <div class="result" role="note"><p><b>Result: Test E · Two clusters' LBCs on one TargetGroup</b></p><p>Blue and green each run two or three pods behind a TGB for the same TargetGroup. ACK keeps out of the target list (gate on, <code>ignore-field-drift: spec.targets</code>). A scale of one Deployment starts each reconcile.</p><ul>
-<li><b>Both <code>false</code>.</b> Green's first reconcile, with a fresh cache, removed blue's IPs. Blue's next reconcile, inside its cache window, left green's IPs, which green had added after blue filled its cache.</li>
+<li><b>Both TGBs with <code>multiClusterTargetGroup: false</code>.</b> Green's first reconcile, with a fresh cache, removed blue's IPs. Blue's next reconcile, inside its cache window, left green's IPs, which green had added after blue filled its cache.</li>
 <li><b>After the 5-minute cache TTL.</b> Each reconcile removed the other cluster's IPs: 6 of 6 reconciles over three rounds, 6 to 17 seconds after the scale that started it.</li>
 <li><b>After an LBC restart (empty cache).</b> 5 of 6 reconciles removed the other cluster's IPs. In the sixth there was no green IP left to remove.</li>
-<li><b>Both switched to <code>true</code>.</b> Both LBCs logged <code>Initial data population</code> and kept each other's IPs on that first reconcile. After further scaling both clusters' IPs stayed.</li>
+<li><b>Both TGBs switched to <code>multiClusterTargetGroup: true</code>.</b> Both LBCs logged <code>Initial data population</code> and kept each other's IPs on that first reconcile. After further scaling both clusters' IPs stayed.</li>
 <li><b>External target.</b> One non-pod IP registered by hand stayed through the <code>true</code> reconciles. After green's TGB went back to <code>false</code> and its cache expired, green's reconcile removed it.</li>
 <li><b>Deleting green's <code>false</code> TGB with a 53-second-old cache.</b> It removed green's 3 IPs and 2 of blue's 3. Those 2 were blue IPs that green had removed earlier and that blue had registered again with the same addresses, so they were still in green's cache. Blue's third IP had joined the TargetGroup after green filled its cache, and it stayed.</li>
 <li><b>Deleting green's <code>false</code> TGB with an empty cache</b> (after an LBC restart). It removed green's 3 IPs and all of blue's IPs (2 of 2).</li>
@@ -770,10 +770,10 @@ featureGates:
 </ul>
 <!-- RESULT:TEST-E -->
 <div class="result" role="note"><p><b>결과: 테스트 E · 두 클러스터의 LBC가 TargetGroup 하나를 공유</b></p><p>blue와 green이 각각 pod 두세 개를 같은 TargetGroup의 TGB 뒤에 둡니다. ACK는 target 목록에서 빠져 있습니다(gate on, <code>ignore-field-drift: spec.targets</code>). reconcile은 Deployment 하나를 scale해서 시작합니다.</p><ul>
-<li><b>양쪽 <code>false</code>.</b> 캐시가 새것인 green의 첫 reconcile이 blue IP를 지웠습니다. 그다음 blue의 reconcile은 캐시가 살아 있을 때라 green IP를 그대로 뒀습니다. 그 green IP는 blue가 캐시를 채운 뒤에 들어온 것이었습니다.</li>
+<li><b>두 TGB 모두 <code>multiClusterTargetGroup: false</code>.</b> 캐시가 새것인 green의 첫 reconcile이 blue IP를 지웠습니다. 그다음 blue의 reconcile은 캐시가 살아 있을 때라 green IP를 그대로 뒀습니다. 그 green IP는 blue가 캐시를 채운 뒤에 들어온 것이었습니다.</li>
 <li><b>5분 캐시 TTL이 지난 뒤.</b> reconcile마다 다른 클러스터의 IP를 지웠습니다. 세 번 반복한 reconcile 6번 중 6번이었고, reconcile을 시작한 scale 뒤 6~17초 안이었습니다.</li>
 <li><b>LBC 재시작 뒤(빈 캐시).</b> 6번 중 5번 다른 클러스터의 IP를 지웠습니다. 나머지 한 번은 지울 green IP가 남아 있지 않았습니다.</li>
-<li><b>양쪽을 <code>true</code>로 바꿈.</b> 두 LBC 모두 <code>Initial data population</code> 로그를 남기고, 그 첫 reconcile에서 서로의 IP를 그대로 뒀습니다. 그 뒤 더 scale해도 두 클러스터의 IP가 모두 남았습니다.</li>
+<li><b>두 TGB를 모두 <code>multiClusterTargetGroup: true</code>로 바꿈.</b> 두 LBC 모두 <code>Initial data population</code> 로그를 남기고, 그 첫 reconcile에서 서로의 IP를 그대로 뒀습니다. 그 뒤 더 scale해도 두 클러스터의 IP가 모두 남았습니다.</li>
 <li><b>외부 target.</b> 손으로 등록한 pod가 아닌 IP 하나는 <code>true</code> reconcile 동안 남아 있었습니다. green TGB를 다시 <code>false</code>로 바꾸고 캐시가 만료된 뒤, green의 reconcile이 그 IP를 지웠습니다.</li>
 <li><b>캐시가 53초 된 상태에서 green의 <code>false</code> TGB 삭제.</b> green IP 3개와 blue IP 3개 중 2개를 지웠습니다. 그 2개는 green이 앞서 지웠고 blue가 같은 주소로 다시 등록한 IP라서 green 캐시에 남아 있었습니다. blue의 세 번째 IP는 green이 캐시를 채운 뒤에 TargetGroup에 들어와서 남았습니다.</li>
 <li><b>빈 캐시에서 green의 <code>false</code> TGB 삭제</b>(LBC 재시작 뒤). green IP 3개와 blue IP 전부(2개 중 2개)를 지웠습니다.</li>
