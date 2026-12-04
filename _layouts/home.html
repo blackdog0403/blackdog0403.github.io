@@ -16,6 +16,9 @@ layout: default
      not nest, so the card is a <div class="post-preview"> instead of an <a>,
      and the post link is on the title, stretched over the card by CSS
      (.post-link::after) with the tag links above it.
+  4. The card title is title_ko when the post has one, whatever language the
+     reader picked in a report (_includes/title-ko.html does the same for the
+     other post links on the home page).
   Re-sync on theme upgrades.
 {%- endcomment -%}
 
@@ -119,7 +122,8 @@ layout: default
             <div class="card-title-row my-2 mt-md-0">
               {% include post-icon.html post=post %}
               <h1 class="card-title">
-                <a class="post-link" href="{{ post.url | relative_url }}">{{ post.title }}</a>
+                <!-- blog: the title in Korean (title_ko) when the post has one -->
+                <a class="post-link" href="{{ post.url | relative_url }}"{% if post.title_ko %} lang="ko"{% endif %}>{{ post.title_ko | default: post.title }}</a>
               </h1>
             </div>
 
