@@ -224,7 +224,7 @@ def fig3_panel(x0, y0, w, after):
     s += card(lx, y0 + 44, cw, 88, [
         ("LBC", "LBC", 14, 700, "ink"),
         ("TargetGroupBinding", "TargetGroupBinding", 12, 400, "muted"),
-        ("app platform team", "앱 플랫폼 팀", 12, 400, "muted"),
+        ("app team", "앱 팀", 12, 400, "muted"),
         ("pod IPs only", "pod IP만", 12, 400, "muted")])
     # The TargetGroup: one ARN, a settings part and a target list part.
     # Zones on top, the TargetGroup label at the bottom, so the arrows from above cross no text.
