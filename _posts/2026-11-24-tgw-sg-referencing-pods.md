@@ -3,7 +3,7 @@ layout: report
 title: "Transit Gateway security group referencing works with security groups for Pods"
 title_ko: "Transit Gateway 보안 그룹 참조는 Pod 보안 그룹에서도 동작합니다"
 date: 2026-11-24 18:00:00 +0900
-last_modified_at: 2026-12-03 18:00:00 +0900
+last_modified_at: 2026-12-04 18:00:00 +0900
 categories: networking
 # Post list icon, see _data/post-icons.yml.
 icon: aws-transit-gateway
