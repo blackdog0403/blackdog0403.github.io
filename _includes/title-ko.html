@@ -1,42 +1,57 @@
 {%- comment -%}
   blog: Korean titles in post lists.
-  When the reader has chosen Korean in a report (localStorage 'blog-lang' = 'ko', set by the report's
-  language toggle), every link to a post that has `title_ko` shows that title instead: home cards,
-  archives, tags, categories, "Recently Updated" and related posts. A link is swapped only when its
-  text is exactly the English title, so other links to the post stay as they are. Home cards also
-  show `excerpt_ko` as their summary. Meta tags, the feed and search stay in English.
+  The reader's language is localStorage 'blog-lang' ('en' or 'ko'), set by the report's language
+  toggle and by the home page toggle (_includes/lang-toggle.html). English is the default. In Korean,
+  every link to a post that has `title_ko` shows that title instead: home cards, archives, tags,
+  categories, "Recently Updated" and related posts. Home cards also show `excerpt_ko` as their
+  summary. Posts without `title_ko` keep their title in both languages. A link is swapped only when
+  its text is exactly the other language's title, so other links to the post stay as they are.
+  window.blogSetLang('en' | 'ko') switches in place without a reload. Meta tags, the feed and
+  search stay in English.
   Keep script comments in /* */ form: Chirpy's compress layout joins lines in production.
 {%- endcomment -%}
 {%- assign ko_posts = site.posts | where_exp: 'p', 'p.title_ko' -%}
-{%- if ko_posts.size > 0 -%}
 <script>
   (function () {
-    var lang = null;
-    try { lang = localStorage.getItem('blog-lang'); } catch (e) {}
-    if (lang !== 'ko') return;
     var posts = {
       {%- for p in ko_posts -%}
       {{ p.url | relative_url | jsonify }}: { en: {{ p.title | jsonify }}, ko: {{ p.title_ko | jsonify }}, summary: {{ p.excerpt_ko | default: '' | jsonify }} }{% unless forloop.last %},{% endunless %}
       {%- endfor -%}
     };
-    function run() {
+    function apply(lang) {
+      var ko = lang === 'ko';
       document.querySelectorAll('a[href]').forEach(function (a) {
         var p = posts[a.getAttribute('href')];
-        if (!p || a.textContent.trim() !== p.en) return;
-        a.textContent = p.ko;
-        a.setAttribute('lang', 'ko');
+        if (!p) return;
+        var text = a.textContent.trim();
+        if (text !== p.en && text !== p.ko) return;
+        a.textContent = ko ? p.ko : p.en;
+        if (ko) a.setAttribute('lang', 'ko'); else a.removeAttribute('lang');
       });
       document.querySelectorAll('#post-list .card-wrapper').forEach(function (card) {
         var link = card.querySelector('a.post-link');
         var p = link && posts[link.getAttribute('href')];
         var summary = card.querySelector('.card-text p');
         if (!p || !p.summary || !summary) return;
-        summary.textContent = p.summary;
-        summary.setAttribute('lang', 'ko');
+        /* keep the English summary the first time we replace it */
+        if (summary.dataset.en === undefined) summary.dataset.en = summary.textContent;
+        summary.textContent = ko ? p.summary : summary.dataset.en;
+        if (ko) summary.setAttribute('lang', 'ko'); else summary.removeAttribute('lang');
+      });
+      document.querySelectorAll('.lang-toggle button').forEach(function (b) {
+        b.setAttribute('aria-pressed', b.getAttribute('data-v') === (ko ? 'ko' : 'en') ? 'true' : 'false');
       });
     }
+    window.blogSetLang = function (lang) {
+      try { localStorage.setItem('blog-lang', lang); } catch (e) {}
+      apply(lang);
+    };
+    var lang = null;
+    try { lang = localStorage.getItem('blog-lang'); } catch (e) {}
+    /* The page is rendered in English, so only Korean needs a swap on load. */
+    if (lang !== 'ko') return;
+    function run() { apply('ko'); }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run);
     else run();
   })();
 </script>
-{%- endif -%}

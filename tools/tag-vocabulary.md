@@ -19,7 +19,7 @@ Rules:
 
 | Area | Tags |
 | --- | --- |
-| Kubernetes | Kubernetes, kubectl, Helm, Deployment, Service, ConfigMap, Secret, PersistentVolume, Labels, Annotations, Ingress NGINX, Container registry, Environment variables, Time zone |
+| Kubernetes | Kubernetes, kubectl, Helm, Deployment, Service, ConfigMap, Secret, PersistentVolume, Labels, Annotations, Ingress NGINX, Container registry, Environment variables, Time zone, Kyverno, Karpenter |
 | AWS | Amazon EKS, Amazon VPC CNI, Transit Gateway, Security group referencing, Security groups for Pods, VPC Flow Logs, AWS Network Firewall, ELB for Envoy, AWS Controllers for Kubernetes, ignore-field-drift, AWS Load Balancer Controller, TargetGroupBinding |
 | Deployment | Blue/green deployment |
 | Service mesh and gateways | Istio, Envoy, Service mesh, Gateway API |
@@ -63,6 +63,7 @@ Rules:
 | 2018-01-12-spring-–-inject-value-into-static-variables.markdown | Java, Spring, Dependency injection |
 | 2018-03-29-spring-–-instralling-vagrant-on-windows10home.markdown | Apache Bench, Performance testing, Linux, Ubuntu |
 | 2026-11-24-tgw-sg-referencing-pods.md | Transit Gateway, Security group referencing, Amazon EKS, Security groups for Pods, Amazon VPC CNI, AWS Network Firewall |
+| 2026-12-03-vpc-cni-warmip-kyverno.md | Amazon VPC CNI, Kyverno, Karpenter, Amazon EKS, Security groups for Pods |
 | 2026-12-04-istio-in-one-hour.md | Istio, Envoy, Service mesh, ELB for Envoy, Gateway API, Kubernetes |
 | 2026-12-10-ack-ignore-field-drift.md | AWS Controllers for Kubernetes, ignore-field-drift, AWS Load Balancer Controller, TargetGroupBinding, Amazon EKS, Blue/green deployment |
 
