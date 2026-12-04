@@ -32,7 +32,8 @@ For a new post, copy `build_tgw_sgref.py`, keep `kit.py` shared, add the same ma
 
 - `kit.py`: the kit. It provides primitives (`t`, `rect`, `group`, `path`, `attach`, `num`, `tag`, `mark`, `legend_*`), `svg()` for one figure, `css()`, `sprite()` and `LANG_SCRIPT`.
 - `build_tgw_sgref.py`: the figures for the TGW post.
-- `icons/`: icon files, unchanged copies of the originals.
+- `build_istio_in_one_hour.py`: the twelve figures for the Istio post (`assets/reports/istio-in-one-hour.html`, fragments in `out/istio-in-one-hour/`). Each figure function also returns the caption the report prints under it.
+- `icons/`: icon files, unchanged copies of the originals. The Kubernetes icons are the labeled SVGs from the [Kubernetes community icon set](https://github.com/kubernetes/community/tree/master/icons) (CC BY 4.0).
 
 ## Conventions
 
