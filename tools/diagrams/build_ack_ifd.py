@@ -63,8 +63,8 @@ FIG1_LABEL = ("Figure 1. The path from the ALB to the pods and who owns each ste
               "TargetGroup with ACK; the app team's LBC registers the pod IPs through a TargetGroupBinding. The two teams "
               "overlap only at spec.targets, the target list",
               "그림 1. ALB에서 pod까지의 경로와 각 단계를 맡는 주체. 요청은 ALB에서 Listener 규칙을 거쳐 TargetGroup으로 가고, "
-              "target인 pod IP에 닿아요. ALB, Listener, TargetGroup은 플랫폼 팀이 ACK로 만들고, pod IP는 앱 팀의 LBC가 "
-              "TargetGroupBinding으로 등록해요. 두 팀은 target 목록인 spec.targets에서만 겹쳐요")
+              "target인 pod IP에 닿습니다. ALB, Listener, TargetGroup은 플랫폼 팀이 ACK로 만들고, pod IP는 앱 팀의 LBC가 "
+              "TargetGroupBinding으로 등록합니다. 두 팀은 target 목록인 spec.targets에서만 겹칩니다")
 
 
 def f1_targets(x, y, w):
@@ -135,9 +135,9 @@ FIG2_LABEL = ("Figure 2. One ACK reconcile without the annotation. The TargetGro
               "ACK never fills it in from AWS. On each reconcile ACK reads the registered targets with DescribeTargetHealth, "
               "compares the declared 0 targets with the 2 observed pod IPs, and deregisters both pod IPs with DeregisterTargets",
               "그림 2. annotation이 없을 때 ACK의 reconcile 한 번. Git의 TargetGroup CR은 spec.targets를 비워 두고, ACK는 이 "
-              "값을 AWS에서 채우지 않아요. ACK는 reconcile마다 DescribeTargetHealth로 등록된 target을 읽고, 선언한 0개와 관측한 "
-              "pod IP 2개를 비교한 뒤, DeregisterTargets로 pod IP 2개를 등록 해제해요")
-F2_LINES = [("plain", "Read or compare", "읽기와 비교"), ("deny", "Deregisters targets it did not add", "자기가 넣지 않은 target을 지움")]
+              "값을 AWS에서 채우지 않습니다. ACK는 reconcile마다 DescribeTargetHealth로 등록된 target을 읽고, 선언한 0개와 관측한 "
+              "pod IP 2개를 비교한 뒤, DeregisterTargets로 pod IP 2개를 등록 해제합니다")
+F2_LINES = [("plain", "Read or compare", "읽기와 비교"), ("deny", "Deregisters targets it did not add", "자기가 넣지 않은 target을 삭제")]
 
 
 def f2_step(x, y, w, i):
@@ -244,10 +244,10 @@ def fig3_panel(x0, y0, w, after):
                   "deny", "stop")
     s += rect(x0 + 16, y0 + 292, w - 32, 48, "okbox" if after else "denybox", 8) + mark(x0 + 36, y0 + 316, after)
     if after:
-        s += t(x0 + 56, y0 + 311, "Each controller writes only its part", "컨트롤러마다 자기 부분만 써요", 12.5, 700, "ok")
-        s += t(x0 + 56, y0 + 330, "Health check edits in Git still apply", "Git의 health check 변경은 반영돼요", 12, 400, "muted")
+        s += t(x0 + 56, y0 + 311, "Each controller writes only its part", "컨트롤러마다 자기 부분만 씀", 12.5, 700, "ok")
+        s += t(x0 + 56, y0 + 330, "Health check edits in Git still apply", "Git의 health check 변경은 반영됨", 12, 400, "muted")
     else:
-        s += t(x0 + 56, y0 + 311, "ACK deregisters the pod IPs LBC added", "LBC가 넣은 pod IP를 ACK가 지워요", 12.5, 700, "deny")
+        s += t(x0 + 56, y0 + 311, "ACK deregisters the pod IPs LBC added", "LBC가 넣은 pod IP를 ACK가 삭제", 12.5, 700, "deny")
         s += t(x0 + 56, y0 + 330, "on its next reconcile of the TG", "TG를 다음에 reconcile할 때", 12, 400, "muted")
     return s
 
@@ -255,10 +255,10 @@ def fig3_panel(x0, y0, w, after):
 FIG3_LABEL = ("Figure 3. One TargetGroup with two owners. ACK owns the settings and LBC owns the target list. Without "
               "ignore-field-drift, ACK deregisters the pod IPs that LBC registered. With ignore-field-drift on spec.targets, "
               "each controller writes only its part",
-              "그림 3. 주인이 둘인 TargetGroup 하나. 설정은 ACK가, target 목록은 LBC가 맡아요. ignore-field-drift가 없으면 "
-              "LBC가 등록한 pod IP를 ACK가 지워요. spec.targets에 ignore-field-drift를 걸면 컨트롤러마다 자기 부분만 써요")
+              "그림 3. 주인이 둘인 TargetGroup 하나. 설정은 ACK가, target 목록은 LBC가 맡습니다. ignore-field-drift가 없으면 "
+              "LBC가 등록한 pod IP를 ACK가 삭제합니다. spec.targets에 ignore-field-drift를 걸면 컨트롤러마다 자기 부분만 씁니다")
 FIG_LINES = [("ok", "Writes the part it owns", "자기 부분을 씀"),
-             ("deny", "Deregisters targets it did not add", "자기가 넣지 않은 target을 지움")]
+             ("deny", "Deregisters targets it did not add", "자기가 넣지 않은 target을 삭제")]
 
 
 def fig3_wide():
@@ -300,7 +300,7 @@ def fig4_panel(x0, y0, w, multi, shift=16):
                   ("default: false", "기본값: false", 12, 700, "deny")]
     else:
         s += t(x0 + 16, y0 + 28, "ACK vs LBC", "ACK와 LBC", 14, 700)
-        s += t(x0 + 16, y0 + 46, "Happens even with one cluster", "클러스터가 하나여도 생겨요", 12, 400, "muted")
+        s += t(x0 + 16, y0 + 46, "Happens even with one cluster", "클러스터가 하나여도 생김", 12, 400, "muted")
         rows_a = [("ACK", "ACK", 14, 700, "ink"), ("TargetGroup CR", "TargetGroup CR", 12, 400, "muted"),
                   ("spec.targets: empty", "spec.targets: 비어 있음", 12, 700, "deny")]
         rows_b = [("LBC", "LBC", 14, 700, "ink"), ("TargetGroupBinding", "TargetGroupBinding", 12, 400, "muted"),
@@ -338,11 +338,11 @@ def fig4_panel(x0, y0, w, multi, shift=16):
 FIG4_LABEL = ("Figure 4. The two kinds of conflict over one TargetGroup's target list. ACK vs LBC happens even with one "
               "cluster and is fixed with ignore-field-drift on the ACK CR. LBC vs LBC happens with two clusters, for example "
               "during a blue/green cluster upgrade, and is fixed with multiClusterTargetGroup: true on every TargetGroupBinding",
-              "그림 4. TargetGroup 하나의 target 목록을 두고 생기는 두 종류의 다툼. ACK와 LBC의 다툼은 클러스터가 하나여도 "
-              "생기고, ACK CR에 ignore-field-drift를 걸어 풀어요. LBC와 LBC의 다툼은 블루그린 클러스터 업그레이드처럼 클러스터가 둘일 때 생기고, "
-              "모든 TargetGroupBinding에 multiClusterTargetGroup: true를 켜서 풀어요")
+              "그림 4. TargetGroup 하나의 target 목록에서 생기는 두 가지 충돌. ACK와 LBC의 충돌은 클러스터가 하나여도 "
+              "생기고, ACK CR에 ignore-field-drift를 걸어 풉니다. LBC와 LBC의 충돌은 블루그린 클러스터 업그레이드처럼 클러스터가 둘일 때 생기고, "
+              "모든 TargetGroupBinding에 multiClusterTargetGroup: true를 켜서 풉니다")
 FIG4_LINES = [("ok", "Registers its own targets", "자기 target을 등록"),
-              ("deny", "Deregisters targets it did not register", "자기가 등록하지 않은 target을 지움")]
+              ("deny", "Deregisters targets it did not register", "자기가 등록하지 않은 target을 삭제")]
 
 
 def fig4_wide():
@@ -386,16 +386,16 @@ FOUND = [(("adopt, first pass", "adopt, 첫 reconcile"), ("Finalizer + adopted, 
 NOWRITE = ("no AWS write", "AWS 쓰기 없음")
 WRITE = ("writes to AWS", "AWS에 씀")
 FOOT = [("First match wins. adopt + read-only takes step 1; adopt-or-create + read-only takes step 2.",
-         "위에서부터 처음 맞는 칸으로 가요. adopt + read-only는 1번, adopt-or-create + read-only는 2번이에요."),
+         "위에서부터 처음 맞는 칸으로 감. adopt + read-only는 1번, adopt-or-create + read-only는 2번."),
         ('"First pass" means the CR has no ACK finalizer yet. Steps 1 and 3 add it.',
-         '"첫 reconcile"은 CR에 ACK finalizer가 아직 없는 상태예요. 1번과 3번이 finalizer를 달아요.')]
+         '"첫 reconcile": CR에 ACK finalizer가 아직 없는 상태. 1번과 3번에서 finalizer 추가.')]
 FIG5_LABEL = ("Figure 5. Branches in ACK runtime Sync. Before ReadOne: a malformed ignore path stops, the adoption path runs "
               "only without an ACK finalizer, and read-only skips EnsureTags. If AWS has no resource: adopt gives "
               "AdoptedResourceNotFound, read-only gives ReadOnlyResourceNotFound, otherwise create. If AWS has it, the first "
               "match wins: adopt, then read-only, then adopt-or-create, then update",
               "그림 5. ACK runtime Sync의 분기. ReadOne 전: ignore 경로가 잘못되면 멈추고, adoption 경로는 ACK finalizer가 없을 때만 "
-              "타고, read-only면 EnsureTags를 건너뛰어요. AWS에 없으면 adopt는 AdoptedResourceNotFound, read-only는 "
-              "ReadOnlyResourceNotFound, 그 밖은 생성이에요. AWS에 있으면 adopt, read-only, adopt-or-create, update 순서로 처음 맞는 칸으로 가요")
+              "타고, read-only면 EnsureTags를 건너뜁니다. AWS에 없으면 adopt는 AdoptedResourceNotFound, read-only는 "
+              "ReadOnlyResourceNotFound, 그 밖은 생성입니다. AWS에 있으면 adopt, read-only, adopt-or-create, update 순서로 처음 맞는 칸으로 갑니다")
 
 
 def pill(x, y, label, writes):
@@ -456,7 +456,7 @@ def fig5_narrow():
         s += rect(8, yy, 344, 72, "card", 8) + num(26, yy + 18, i + 1, "acc", 9)
         s += t(42, yy + 23, c_en, c_ko, 12.5, 700) + t(20, yy + 43, r_en, r_ko, 12, 400, "muted")
         s += t(20, yy + 62, *(WRITE if writes else NOWRITE), 12, 700, "ink" if writes else "acc")
-    foot = [("First match wins: adopt + read-only", "위에서부터 처음 맞는 칸으로 가요."),
+    foot = [("First match wins: adopt + read-only", "위에서부터 처음 맞는 칸으로 감."),
             ("takes 1; adopt-or-create + read-only takes 2.", "adopt + read-only는 1번,"),
             ("First pass: no ACK finalizer yet.", "adopt-or-create + read-only는 2번."),
             ("Steps 1 and 3 add the finalizer.", "첫 reconcile: ACK finalizer가 아직 없음.")]
