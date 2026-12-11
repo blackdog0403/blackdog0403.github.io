@@ -1,14 +1,14 @@
 <section class="sec" id="en-intro"><header class="sec-head"><h2>Why I tested this</h2></header><div class="prose">
-<p>On EKS, the VPC CNI reserves IPs on each node ahead of time for the Pods it will run. How many it reserves is set by environment variables such as <code>WARM_IP_TARGET</code> / <code>MINIMUM_IP_TARGET</code> on the aws-node DaemonSet. There is only one DaemonSet, so every node in the cluster uses the same values.</p>
-<p>With Cluster Autoscaler this was rarely a problem. The instance types in a node group need the same number of CPU cores and amount of RAM (<a href="https://github.com/kubernetes/autoscaler/blob/master/cluster-autoscaler/cloudprovider/aws/README.md#using-mixed-instances-policies-and-spot-instances" target="_blank" rel="noopener">Cluster Autoscaler AWS docs</a>), so each node group usually held instances of about the same size, and one set of values fit most nodes. With Karpenter, one NodePool can allow many instance sizes and nodes launch with whatever size is available. When large instances can't be found, many small ones fill the same capacity. Each extra node reserves its own spare IPs, so the spare IPs grow with the node count.</p>
+<p>On EKS, the VPC CNI reserves IPs on each node ahead of time for the Pods that will run there. Environment variables on the aws-node DaemonSet, such as <code>WARM_IP_TARGET</code> / <code>MINIMUM_IP_TARGET</code>, set how many it reserves. There is only one DaemonSet, so every node in the cluster uses the same values.</p>
+<p>With Cluster Autoscaler this was rarely a problem. The instance types in a node group need the same number of CPU cores and amount of RAM (<a href="https://github.com/kubernetes/autoscaler/blob/master/cluster-autoscaler/cloudprovider/aws/README.md#using-mixed-instances-policies-and-spot-instances" target="_blank" rel="noopener">Cluster Autoscaler AWS docs</a>), so each node group usually held instances of about the same size, and one set of values fit most nodes. With Karpenter, one NodePool can allow many instance sizes, and Karpenter launches whatever size is available. When it can't get large instances, it fills the same capacity with many small ones. Each extra node reserves its own spare IPs, so the spare IPs grow with the node count.</p>
 <p>When subnet IPs are tight, you want lower values on the small nodes only, but the VPC CNI has no such option yet. The feature request is public issue <a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630" target="_blank" rel="noopener">#3630</a>, and <a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630#issuecomment-4461368990" target="_blank" rel="noopener">a comment on it</a> (May 15, 2026) describes a workaround that uses Kyverno to put the values into aws-node Pods. It doesn't say whether this holds up when Karpenter mixes sizes, or where it breaks in operation, so I tested it. I checked four questions:</p>
 <ul>
-<li>Does every node Karpenter launches get the values for its size? (Test 1)</li>
-<li>How many IPs does lowering only the small nodes save? (Test 2)</li>
-<li>How much slower do Pods start in exchange? (Test 3)</li>
-<li>What happens to the values on a Kyverno failure, a wrong value, or a VPC CNI upgrade? (Tests 4–6)</li>
+<li>Does every node Karpenter launches get the values for its size?</li>
+<li>How many IPs does lowering only the small nodes save?</li>
+<li>How much slower do Pods start in exchange?</li>
+<li>What happens to the values on a Kyverno failure, a wrong value, or a VPC CNI upgrade?</li>
 </ul>
-<p>This should help if you are moving from Cluster Autoscaler to Karpenter and want to allow more instance sizes, or if you are deciding whether to run the <a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630#issuecomment-4461368990" target="_blank" rel="noopener">#3630 workaround</a> in production. The <a href="#en-code">test code</a> is linked at the end.</p>
+<p>This should help if you are moving from Cluster Autoscaler to Karpenter and want to allow more instance sizes, or if you are deciding whether to run the <a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630#issuecomment-4461368990" target="_blank" rel="noopener">#3630 workaround</a> in production. The <a href="#en-code">test code</a> is at the end of the post.</p>
 </div></section>
 
 <section class="sec" id="en-s1"><header class="sec-head"><h2>Per-size values and two ways to set them</h2></header><div class="prose">
@@ -27,19 +27,19 @@
 <!-- /bdk:fig1.en -->
 </figure>
 <p class="cap"><b>Figure 1.</b> How Kyverno puts per-size values into aws-node (method 2). 1 Karpenter launches the node and labels it. 2 The aws-node binding goes to Kyverno. 3 The MutatingPolicy adds the values as annotations. 4 The gate denies the binding while the node has no size label or the values don't match its size, and the scheduler retries. 5 The API server copies them to the Pod. 6 aws-node reads them through the downward API.</p>
-<p><a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630#issuecomment-4461368990" target="_blank" rel="noopener">The #3630 comment</a> puts the values on node labels and has Kyverno copy them to the aws-node Pod, with the env set through the EKS add-on's <code>extraEnv</code>. Karpenter puts custom labels on nodes per NodePool, so per-size labels would need one NodePool per size. I kept the values in a table inside the policy, keyed by the instance-size label, and applied them at binding time. Method 2 adds two policies: a mutation that adds the values, and a gate that denies the binding while the node has no size label or while the added values don't match the node's size. Both match only <code>aws-node-*</code> bindings in <code>kube-system</code>, so other Pods are not affected by the policies.</p>
+<p><a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630#issuecomment-4461368990" target="_blank" rel="noopener">The #3630 comment</a> puts the values on node labels and has Kyverno copy them to the aws-node Pod, with the env set through the EKS add-on's <code>extraEnv</code>. Karpenter puts custom labels on nodes per NodePool, so per-size labels would need one NodePool per size. I kept the values in a table inside the policy, keyed by the instance-size label, and applied them at binding time. Method 2 adds two policies: a mutation that adds the values, and a gate that denies the binding while the node has no size label or while the added values don't match the node's size. Both match only <code>aws-node-*</code> bindings in <code>kube-system</code>, so the policies don't affect other Pods.</p>
 </div></section>
 
 <section class="sec" id="en-s2"><header class="sec-head"><p class="eyebrow">01</p><h2>Results of the six tests</h2></header><div class="prose">
 <div class="scroll"><table class="results">
 <thead><tr><th>Test</th><th>Question</th><th>What I did</th><th>Result</th></tr></thead>
 <tbody>
-<tr><td>Test 1 · Per-size injection</td><td>Does every new node get the values for its size?</td><td>Launched about 20 new nodes with method 1 and method 2 → checked the values each aws-node got and the gate denials</td><td>Right values in normal operation. In the rerun 1 of 8 got the defaults; with a value check added to the gate, 16 of 16 were right</td></tr>
-<tr><td>Test 2 · IP saving on small nodes</td><td>How many IPs does lowering only the small nodes save?</td><td>8 small nodes with 3 regular Pods each, values WARM 4 / MIN 6 and then WARM 1 / MIN 3 → counted subnet IPs</td><td>64 → 40 subnet IPs (7 → 4 per node)</td></tr>
-<tr><td>Test 3 · Pod start latency</td><td>How much slower do Pods start in exchange?</td><td>One small node: regular Pods 3 → 13 and SGPP Pods 0 → 9 → timed each Pod until Ready</td><td>WARM 1 / MIN 3: last regular Pod Ready after 65–83 s (16–32 s with WARM 4 / MIN 6). SGPP Pods 2–4 s either way</td></tr>
-<tr><td>Test 4 · Kyverno failure</td><td>What happens to a new node when Kyverno fails?</td><td>Kyverno unreachable (Fail, Ignore) or at 0 replicas, then one new node → checked the node and its aws-node</td><td>Fail: node NotReady until Kyverno was back. Ignore and 0 replicas: aws-node on the defaults</td></tr>
-<tr><td>Test 5 · Value mistakes</td><td>What does a wrong value in the policy do?</td><td>A size missing from the table with no default; values WARM 0 / MIN 0 and WARM 0 / MIN 3 → counted IPs and Pods without an IP</td><td>No default and WARM 0 / MIN 0 fell back to the defaults. WARM 0 / MIN 3: 10 new Pods got no IP for more than 5 minutes</td></tr>
-<tr><td>Test 6 · Value change and upgrade</td><td>Do the values survive a value change and an aws-node upgrade?</td><td>Changed values with ping running; upgraded v1.23.2 → v1.23.3 with <code>kubectl apply</code> and <code>kubectl replace</code></td><td>Changes need an aws-node restart, no ping loss. <code>replace</code> dropped the values (method 2); <code>apply</code> dropped the size split (method 1)</td></tr>
+<tr><td>Per-size injection</td><td>Does every new node get the values for its size?</td><td>Launched about 20 new nodes with method 1 and method 2 → checked the values each aws-node got and the gate denials</td><td>Right values in normal operation. In the rerun 1 of 8 got the defaults; with a value check added to the gate, 16 of 16 were right</td></tr>
+<tr><td>IP saving on small nodes</td><td>How many IPs does lowering only the small nodes save?</td><td>8 small nodes with 3 regular Pods each, values WARM 4 / MIN 6 and then WARM 1 / MIN 3 → counted subnet IPs</td><td>64 → 40 subnet IPs (7 → 4 per node)</td></tr>
+<tr><td>Pod start latency</td><td>How much slower do Pods start in exchange?</td><td>One small node: regular Pods 3 → 13 and SGPP Pods 0 → 9 → timed each Pod until Ready</td><td>WARM 1 / MIN 3: last regular Pod Ready after 65–83 s (16–32 s with WARM 4 / MIN 6). SGPP Pods 2–4 s either way</td></tr>
+<tr><td>Kyverno failure</td><td>What happens to a new node when Kyverno fails?</td><td>Kyverno unreachable (Fail, Ignore) or at 0 replicas, then one new node → checked the node and its aws-node</td><td>Fail: node NotReady until Kyverno was back. Ignore and 0 replicas: aws-node on the defaults</td></tr>
+<tr><td>Value mistakes</td><td>What does a wrong value in the policy do?</td><td>A size missing from the table with no default; values WARM 0 / MIN 0 and WARM 0 / MIN 3 → counted IPs and Pods without an IP</td><td>No default and WARM 0 / MIN 0 fell back to the defaults. WARM 0 / MIN 3: 10 new Pods got no IP for more than 5 minutes</td></tr>
+<tr><td>Value change and upgrade</td><td>Do the values survive a value change and an aws-node upgrade?</td><td>Changed values with ping running; upgraded v1.23.2 → v1.23.3 with <code>kubectl apply</code> and <code>kubectl replace</code></td><td>Changes need an aws-node restart, no ping loss. <code>replace</code> dropped the values (method 2); <code>apply</code> dropped the size split (method 1)</td></tr>
 </tbody>
 </table></div>
 <p class="cap"><b>Table 2.</b> Results. Seoul Region (ap-northeast-2), December 2–4, 2026, Amazon EKS 1.36, self-managed VPC CNI v1.23.3, Karpenter v1.15.3, Kyverno v1.20.0</p>
@@ -60,7 +60,7 @@
 </table></div>
 <p class="cap"><b>Table 3.</b> Components and configuration</p>
 <p>The IP counts come from the EC2 API (secondary IPs per ENI), the ipamd introspection API (IPs assigned to Pods), and the ipamd process environment (<code>/proc/&lt;pid&gt;/environ</code>), so they show the values aws-node actually ran with. Subnet use is the IPs a node holds plus one primary IP per ENI.</p>
-<p>All tests ran one after another on this one cluster, in the order below. The test sections that follow are numbered by test, not by this order.</p>
+<p>I ran all the tests one after another on this one cluster, in the order below. The sections that follow go by test number.</p>
 <figure class="fig">
 <!-- bdk:fig4.en -->
 <!-- /bdk:fig4.en -->
@@ -68,16 +68,16 @@
 <p class="cap"><b>Figure 2.</b> Test order on the one test cluster. The EC2 icon marks steps where Karpenter launched new nodes.</p>
 </div></section>
 
-<section class="sec" id="en-t1"><header class="sec-head"><p class="eyebrow">03</p><h2>Test 1 · Per-size injection</h2></header><div class="prose">
+<section class="sec" id="en-t1"><header class="sec-head"><p class="eyebrow">03</p><h2>Per-size injection</h2></header><div class="prose">
 <ul class="facts"><li><b>Question</b> Does every node Karpenter launches get the values for its size?<br><b>Setup and steps</b> Method 2, values table: large gets WARM 1 / MIN 3, other sizes WARM 4 / MIN 6 → Karpenter launches new nodes (about 20 in all) → the same with method 1 on 4 new large nodes<br><b>Measured</b> Annotations on each aws-node Pod and the env ipamd actually runs with, gate denials, seconds until the node is Ready</li></ul>
-<p>With method 2, about 20 nodes that Karpenter launched during normal operation all got the values for their size. The order of events on a new node can vary, though. On 2 nodes, the aws-node Pod was about to be placed on the node before the node had its size label (<code>instance-size</code>). At that point Kyverno can't tell the node's size, so it can't pick the right values. The gate denied that placement once, and about 6 seconds later, with the label in place, the Pod was placed again with the right values. Without the gate, aws-node on those 2 nodes would have started with the defaults.</p>
+<p>With method 2, about 20 nodes that Karpenter launched during normal operation all got the values for their size. The order of events on a new node can vary, though. On 2 nodes, the scheduler tried to place the aws-node Pod before the node had its size label (<code>instance-size</code>). At that point Kyverno can't tell the node's size, so it can't pick the right values. The gate denied that placement once, and about 6 seconds later, with the label in place, the scheduler placed the Pod again and it got the right values. Without the gate, aws-node on those 2 nodes would have started with the defaults.</p>
 [[SNIP:aws-node scheduling event (time, Pod, count, message)]]
 2026-12-03T12:02:02Z  aws-node-jf744  1  running Bind plugin "DefaultBinder":
   admission webhook "vpol.validate.kyverno.svc-fail-finegrained-aws-node-size-gate" denied the request:
   Policy aws-node-size-gate failed: node ip-10-70-22-229.ap-northeast-2.compute.internal has no instance-size label yet
 [[/SNIP]]
 <p>When I replaced the 8 small nodes with the policy giving them WARM 1 / MIN 3, all 8 new nodes had annotations of WARM 1 / MIN 3, the gate denied nothing, and the nodes were Ready 27–33 seconds after the NodeClaim was created.</p>
-<p>When I reran every script on December 4, 1 of the 8 new small nodes got WARM 4 / MIN 6 instead of WARM 1 / MIN 3, and the gate denied nothing. The mutation runs before the gate, and both read the Node with <code>resource.Get()</code>, so I think the size label arrived between the two reads: the mutation saw no size and used the default, and the gate then saw the label. Validating admission sees the object after mutation, so I added a second rule to the gate that compares the annotations on the Binding with the values for the node's size. To check the rule, I set the mutation to WARM 2 / MIN 3 and the gate to WARM 1 / MIN 3: the binding was denied 15 times, and once both said WARM 1 / MIN 3 the Pod was bound with WARM 1 / MIN 3 within 10 seconds. With the new rule, two more rounds of 8 new small nodes all got WARM 1 / MIN 3. The race didn't happen again in those rounds, so the rule never had to deny anything there.</p>
+<p>When I reran every script on December 4, 1 of the 8 new small nodes got WARM 4 / MIN 6 instead of WARM 1 / MIN 3, and the gate denied nothing. The mutation runs before the gate, and both read the Node with <code>resource.Get()</code>, so I think the size label arrived between the two reads: the mutation saw no size and used the default, and the gate then saw the label. Validating admission sees the object after mutation, so I added a second rule to the gate that compares the annotations on the Binding with the values for the node's size. To check the rule, I set the mutation to WARM 2 / MIN 3 and the gate to WARM 1 / MIN 3: the gate denied the binding 15 times, and once both said WARM 1 / MIN 3, the scheduler bound the Pod with WARM 1 / MIN 3 within 10 seconds. With the new rule, two more rounds of 8 new small nodes all got WARM 1 / MIN 3. The race didn't happen again in those rounds, so the rule never had to deny anything there.</p>
 [[SNIP:aws-node scheduling event with the two policies set to different values (time, Pod, count, message)]]
 2026-12-04T00:24:31Z  aws-node-s88wr  15  running Bind plugin "DefaultBinder":
   admission webhook "vpol.validate.kyverno.svc-fail-finegrained-aws-node-size-gate" denied the request:
@@ -90,11 +90,11 @@
 <tr><td>Method 2 · Kyverno injection</td><td>About 20, all sizes</td><td>The gate denied 2 early bindings. In the rerun 1 of 8 got the defaults; with the value check in the gate, 16 of 16 got the right values</td></tr>
 </tbody>
 </table></div>
-<p class="cap"><b>Table 4.</b> Test 1 · Per-size injection</p>
-<p>The two methods differ on upgrades (<a href="#en-t6">Test 6 · Value change and upgrade</a>).</p>
+<p class="cap"><b>Table 4.</b> Per-size injection</p>
+<p>The two methods differ on upgrades (<a href="#en-t6">Value change and upgrade</a>).</p>
 </div></section>
 
-<section class="sec" id="en-t2"><header class="sec-head"><p class="eyebrow">04</p><h2>Test 2 · IP saving on small nodes</h2></header><div class="prose">
+<section class="sec" id="en-t2"><header class="sec-head"><p class="eyebrow">04</p><h2>IP saving on small nodes</h2></header><div class="prose">
 <ul class="facts"><li><b>Question</b> How many IPs does lowering only the small nodes save?<br><b>Setup and steps</b> 1 × m6i.4xlarge at WARM 4 / MIN 6 + 8 × m6i.large, 3 regular Pods per node → once with WARM 4 / MIN 6 on the small nodes, once with WARM 1 / MIN 3, each time on fresh nodes<br><b>Measured</b> Secondary IPs and ENIs per node (EC2 API), subnet IPs per node and in total</li></ul>
 <p>The small-node setup was 1 m6i.4xlarge and 8 m6i.large, all launched fresh by Karpenter, with 3 regular Pods on each node. The large node kept WARM 4 / MIN 6 in both runs. Only the small nodes changed.</p>
 <figure class="fig">
@@ -109,11 +109,11 @@
 <tr><td>WARM 1 / MIN 3, small nodes only</td><td>4</td><td>5</td><td class="ok">40</td><td>48</td></tr>
 </tbody>
 </table></div>
-<p class="cap"><b>Table 5.</b> Test 2 · IP saving on small nodes. Each node used one ENI</p>
+<p class="cap"><b>Table 5.</b> IP saving on small nodes. Each node used one ENI</p>
 <p>The saving per node is the difference in <code>max(MIN, Pods + WARM)</code>, so it depends on your current values and how many regular Pods run on each small node. With 3 Pods per node, WARM 3 / MIN 3 holds 6 IPs and WARM 2 / MIN 3 holds 5. IPs of Pods with security groups for Pods and the trunk ENIs do not depend on the warm values, so they don't change.</p>
 </div></section>
 
-<section class="sec" id="en-t3"><header class="sec-head"><p class="eyebrow">05</p><h2>Test 3 · Pod start latency</h2></header><div class="prose">
+<section class="sec" id="en-t3"><header class="sec-head"><p class="eyebrow">05</p><h2>Pod start latency</h2></header><div class="prose">
 <ul class="facts"><li><b>Question</b> How much slower do Pods start with fewer spare IPs?<br><b>Setup and steps</b> One m6i.large with 3 regular Pods → scale to 13 at once, 2–3 runs for each setting (WARM 4 / MIN 6, WARM 3 / MIN 3, WARM 2 / MIN 3, WARM 1 / MIN 3) → on the same node, SGPP Pods 0 → 9<br><b>Measured</b> Seconds from creation to Ready for each Pod, <code>FailedCreatePodSandBox</code> events, IPs the node holds</li></ul>
 <p>Fewer spare IPs mean Pods wait when many start at once. On one small node I scaled regular Pods from 3 to 13 in one step, 2–3 runs per value.</p>
 <div class="scroll"><table class="results">
@@ -125,8 +125,8 @@
 <tr><td>WARM 1 / MIN 3</td><td>1</td><td class="no">65–83 s</td><td>30–40 s</td></tr>
 </tbody>
 </table></div>
-<p class="cap"><b>Table 6.</b> Test 3 · Pod start latency, regular Pods 3 → 13 on one m6i.large. Ranges cover the runs on December 3 and December 4</p>
-<p>Every 5 seconds ipamd tops the pool back up to WARM spare IPs, and it doesn't count Pods that are waiting for an IP (<a href="https://github.com/aws/amazon-vpc-cni-k8s/blob/v1.23.3/pkg/ipamd/ipamd.go" target="_blank" rel="noopener"><code>datastoreTargetState()</code></a>). So as many Pods as there are spare IPs start at once, and the rest start WARM at a time about 12 seconds apart. Waiting Pods show <code>FailedCreatePodSandBox</code> events until they get an IP.</p>
+<p class="cap"><b>Table 6.</b> Pod start latency, regular Pods 3 → 13 on one m6i.large. Ranges cover the runs on December 3 and December 4</p>
+<p>Every 5 seconds ipamd tops the pool back up to WARM spare IPs, and it doesn't count Pods that are waiting for an IP (<a href="https://github.com/aws/amazon-vpc-cni-k8s/blob/v1.23.3/pkg/ipamd/ipamd.go" target="_blank" rel="noopener"><code>datastoreTargetState()</code></a>). So as many Pods as there are spare IPs start at once, and the rest start in groups of WARM, about 12 seconds apart. Waiting Pods show <code>FailedCreatePodSandBox</code> events until they get an IP.</p>
 <p>Pods with security groups for Pods behave differently. On the same node, with <code>ENABLE_POD_ENI=true</code> and a <code>SecurityGroupPolicy</code>, I scaled SGPP Pods from 0 to 9.</p>
 <div class="scroll"><table class="results">
 <thead><tr><th>Small-node values</th><th>9 SGPP Pods Ready</th><th>IPs the node holds</th></tr></thead>
@@ -135,13 +135,13 @@
 <tr><td>WARM 1 / MIN 3</td><td class="ok">3–4 s</td><td>4 (unchanged)</td></tr>
 </tbody>
 </table></div>
-<p class="cap"><b>Table 7.</b> Test 3 · Pod start latency, SGPP Pods 0 → 9 on one m6i.large</p>
-<p>SGPP Pods get their IP from a branch ENI that the VPC Resource Controller attaches, so the warm values don't matter. A deleted SGPP Pod's branch ENI stays for a 60-second cooldown by default (<a href="https://github.com/aws/amazon-vpc-resource-controller-k8s/blob/master/docs/sgp/sgp_config_options.md" target="_blank" rel="noopener">SGP config options</a>). On a node at its branch ENI limit (9 on m6i.large), new SGPP Pods created right after deleting the old ones waited 62 seconds in the first run and 123–124 seconds in the rerun, with either value. If SGPP Pods are often deleted and recreated on small nodes, the branch ENI limit and this cooldown set the start time, not the warm values.</p>
+<p class="cap"><b>Table 7.</b> Pod start latency, SGPP Pods 0 → 9 on one m6i.large</p>
+<p>SGPP Pods get their IP from a branch ENI that the VPC Resource Controller attaches, so the warm values don't matter. A deleted SGPP Pod's branch ENI stays for a 60-second cooldown by default (<a href="https://github.com/aws/amazon-vpc-resource-controller-k8s/blob/master/docs/sgp/sgp_config_options.md" target="_blank" rel="noopener">SGP config options</a>). When I deleted SGPP Pods on a node at its branch ENI limit (9 on m6i.large) and created new ones right away, the new Pods waited 62 seconds in the first run and 123–124 seconds in the rerun, with either value. If you often replace SGPP Pods on small nodes, the branch ENI limit and this cooldown set the start time.</p>
 </div></section>
 
-<section class="sec" id="en-t4"><header class="sec-head"><p class="eyebrow">06</p><h2>Test 4 · Kyverno failure</h2></header><div class="prose">
+<section class="sec" id="en-t4"><header class="sec-head"><p class="eyebrow">06</p><h2>Kyverno failure</h2></header><div class="prose">
 <ul class="facts"><li><b>Question</b> What happens to a new node when Kyverno can't answer?<br><b>Setup and steps</b> Method 2 → Kyverno at 0 replicas, or its Service without endpoints under failurePolicy Fail and Ignore → add one m6i.large and one regular Pod → bring Kyverno back<br><b>Measured</b> Node Ready, aws-node bound or Pending and its values, the regular Pod, state after Kyverno is back</li></ul>
-<p>Method 2 depends on Kyverno answering when a node starts. I added a new node in three failure states. To make Kyverno unreachable, I changed the selector of the Kyverno Service so it had no endpoints while the webhook configuration stayed in place.</p>
+<p>Method 2 depends on Kyverno answering when a node starts. I added a new node in three failure states. To make Kyverno unreachable, I changed the selector of the Kyverno Service so it had no endpoints, and left the webhook configuration in place.</p>
 <figure class="fig">
 <!-- bdk:fig3.en -->
 <!-- /bdk:fig3.en -->
@@ -155,18 +155,18 @@
 <tr><td>Kyverno scaled to 0 replicas (Fail)</td><td>Same as Ignore: no annotations, 18 IPs</td><td>Still the defaults until aws-node was restarted</td></tr>
 </tbody>
 </table></div>
-<p class="cap"><b>Table 8.</b> Test 4 · Kyverno failure</p>
+<p class="cap"><b>Table 8.</b> Kyverno failure</p>
 [[SNIP:aws-node scheduling event with failurePolicy Fail (time, Pod, count, message)]]
 2026-12-03T12:36:41Z  aws-node-g5s8w  15  running Bind plugin "DefaultBinder": Internal error occurred:
   failed calling webhook "mpol.validate.kyverno.svc-fail-finegrained-aws-node-warm-ip":
   failed to call webhook: Post "https://kyverno-svc.kyverno.svc:443/mpol/aws-node-warm-ip?timeout=10s":
   no endpoints available for service ...
 [[/SNIP]]
-<p>With 0 replicas, Kyverno removed its own resource webhook configurations as it shut down, so the bindings went ahead without the policy even though the policy said Fail. In every case, Pods other than aws-node were scheduled as usual, because the webhook's <code>matchConditions</code> only send <code>aws-node-*</code> bindings in <code>kube-system</code> to Kyverno.</p>
-<p>So with Fail, run Kyverno with high availability, because during a fallback nodes keep launching. With Ignore, or to cover a scale-down, add a check that finds aws-node Pods without the annotations and restarts them.</p>
+<p>With 0 replicas, Kyverno removed its own resource webhook configurations as it shut down, so the bindings went ahead without the policy even though the policy said Fail. In every case, the scheduler placed Pods other than aws-node as usual, because the webhook's <code>matchConditions</code> only send <code>aws-node-*</code> bindings in <code>kube-system</code> to Kyverno.</p>
+<p>So with Fail, run Kyverno with high availability, because Karpenter keeps launching nodes while small nodes fill in. With Ignore, or to cover Kyverno being scaled down, add a check that finds aws-node Pods without the annotations and restarts them.</p>
 </div></section>
 
-<section class="sec" id="en-t5"><header class="sec-head"><p class="eyebrow">07</p><h2>Test 5 · Value mistakes</h2></header><div class="prose">
+<section class="sec" id="en-t5"><header class="sec-head"><p class="eyebrow">07</p><h2>Value mistakes</h2></header><div class="prose">
 <ul class="facts"><li><b>Question</b> What does a wrong value in the policy do?<br><b>Setup and steps</b> A policy without a default + one m6i.xlarge (not in the table) → on a large node, WARM 0 / MIN 0 and then WARM 0 / MIN 3 and regular Pods 3 → 13 at once → fix the value<br><b>Measured</b> IPs and ENIs the node holds, Pods that get no IP, time until all Pods run after the fix</li></ul>
 <div class="scroll"><table class="results">
 <thead><tr><th>Mistake</th><th>What happened</th></tr></thead>
@@ -176,28 +176,28 @@
 <tr><td>WARM 0 / MIN 3</td><td>Exactly 3 IPs with 3 Pods. Scaled to 13 Pods, the 10 new Pods got no IP for more than 5 minutes (<code>DataStore has no available IP/Prefix addresses</code>). After changing to WARM 1 / MIN 3 and restarting aws-node, all 13 were Running in 80 s</td></tr>
 </tbody>
 </table></div>
-<p class="cap"><b>Table 9.</b> Test 5 · Value mistakes</p>
-<p>The WARM 0 / MIN 3 case follows from how ipamd counts, as in Test 3: with WARM 0 there is never a spare IP, and waiting Pods are not counted, so the pool never grows past MIN. Keep WARM at 1 or more, and give the policy a default for sizes not in the table. A fix that tells an explicit 0 apart from an unset value is open as <a href="https://github.com/aws/amazon-vpc-cni-k8s/pull/3979" target="_blank" rel="noopener">PR #3979</a> (not merged as of December 3, 2026).</p>
+<p class="cap"><b>Table 9.</b> Value mistakes</p>
+<p>The WARM 0 / MIN 3 result follows from how ipamd counts, which the Pod start latency test showed: with WARM 0, ipamd never keeps a spare IP and does not count waiting Pods, so the pool never grows past MIN. Keep WARM at 1 or more, and give the policy a default for sizes not in the table. A fix that tells an explicit 0 apart from an unset value is open as <a href="https://github.com/aws/amazon-vpc-cni-k8s/pull/3979" target="_blank" rel="noopener">PR #3979</a> (not merged as of December 3, 2026).</p>
 </div></section>
 
-<section class="sec" id="en-t6"><header class="sec-head"><p class="eyebrow">08</p><h2>Test 6 · Value change and upgrade</h2></header><div class="prose">
+<section class="sec" id="en-t6"><header class="sec-head"><p class="eyebrow">08</p><h2>Value change and upgrade</h2></header><div class="prose">
 <ul class="facts"><li><b>Question</b> Do the values survive a value change and an aws-node upgrade?<br><b>Setup and steps</b> Small-node value WARM 1 → 2 → 1 (MIN stays 3) with ping running → start from v1.23.2 and upgrade to v1.23.3 with <code>kubectl apply</code>, then with <code>kubectl replace</code> → the same with method 1<br><b>Measured</b> Time until the new values apply, ping loss, env and affinity after the upgrade, which aws-node lands on a new node</li></ul>
 <p>I changed the small-node values from WARM 1 / MIN 3 to WARM 2 / MIN 3 and back while ping ran between Pods, then upgraded aws-node from v1.23.2 to v1.23.3 in two ways.</p>
 <div class="scroll"><table class="results">
 <thead><tr><th>Change</th><th>Method 1 · One DaemonSet per size</th><th>Method 2 · Kyverno injection</th></tr></thead>
 <tbody>
 <tr><td>Change values</td><td>Changing the env rolls the DaemonSet by itself (9–17 s). New values within 20–30 s. Ping loss 0</td><td>Nothing changes until aws-node restarts. <code>rollout restart</code> took 48 s for 10 nodes, new values within 30 s after. 0 of 750 pings lost, on the same node and across nodes</td></tr>
-<tr><td>Upgrade with <code>kubectl apply -f aws-k8s-cni.yaml</code></td><td>The size-exclusion affinity on the original aws-node was removed. It then tried to start on every node (Pending on hostPort conflicts), the copies stayed on v1.23.2, and a new node got the default aws-node first</td><td>Only the image changed. The downward API env stayed, because it is in neither the upstream manifest nor the last-applied annotation</td></tr>
-<tr><td>Upgrade by replacing the whole manifest (<code>kubectl replace -f</code>)</td><td>Not tested</td><td>The downward API env was removed and every node went back to the default. Subnet use of 9 nodes went from 50 to 220</td></tr>
-<tr><td>After lowering values</td><td colspan="2">IPs are returned, but an ENI that is already attached can stay, with its primary IP. After restoring the env above, the 9 nodes held 41 IPs but used 55 subnet IPs</td></tr>
+<tr><td>Upgrade with <code>kubectl apply -f aws-k8s-cni.yaml</code></td><td><code>apply</code> removed the size-exclusion affinity from the original aws-node, which then tried to start on every node (Pending on hostPort conflicts), the copies stayed on v1.23.2, and a new node got the default aws-node first</td><td>Only the image changed. The downward API env stayed, because it is in neither the upstream manifest nor the last-applied annotation</td></tr>
+<tr><td>Upgrade by replacing the whole manifest (<code>kubectl replace -f</code>)</td><td>Not tested</td><td><code>replace</code> removed the downward API env, and every node went back to the default. Subnet use of 9 nodes went from 50 to 220</td></tr>
+<tr><td>After lowering values</td><td colspan="2">ipamd returns the IPs, but an ENI that is already attached can stay, with its primary IP. After restoring the env above, the 9 nodes held 41 IPs but used 55 subnet IPs</td></tr>
 </tbody>
 </table></div>
-<p class="cap"><b>Table 10.</b> Test 6 · Value change and upgrade</p>
-<p>The affinity was lost in method 1 because <code>nodeSelectorTerms</code> is an atomic list, so <code>kubectl apply</code> replaces it with the upstream one as a whole. With method 1, keep the affinity in the manifest you upgrade with. With method 2, keep the two downward API env entries in it.</p>
+<p class="cap"><b>Table 10.</b> Value change and upgrade</p>
+<p>Method 1 lost the affinity because <code>nodeSelectorTerms</code> is an atomic list, so <code>kubectl apply</code> replaces it with the upstream one as a whole. With method 1, keep the affinity in the manifest you upgrade with. With method 2, keep the two downward API env entries in it.</p>
 </div></section>
 
 <section class="sec" id="en-s4"><header class="sec-head"><p class="eyebrow">09</p><h2>Settings that reproduce it</h2></header><div class="prose">
-<p>aws-node reads the values from Pod annotations instead of fixed values:</p>
+<p>Change aws-node to read the values from Pod annotations instead of fixed values:</p>
 [[SNIP:yaml (aws-node container env)]]
 - name: WARM_IP_TARGET
   valueFrom:
@@ -208,7 +208,7 @@
     fieldRef:
       fieldPath: metadata.annotations['aws-vpc-cni/minimum-ip-target']
 [[/SNIP]]
-<p>In this test Kyverno v1.20.0 rejected the older <code>kyverno.io/v1</code> <code>ClusterPolicy</code> ("Kyverno v1.20 removed execution of legacy kyverno.io policy types and no longer accepts create or update requests for them"), so I wrote the two policies as CEL policies. The values below are the ones from Test 2 (large WARM 1 / MIN 3, other sizes WARM 4 / MIN 6). Replace the table with your sizes.</p>
+<p>In this test Kyverno v1.20.0 rejected the older <code>kyverno.io/v1</code> <code>ClusterPolicy</code> ("Kyverno v1.20 removed execution of legacy kyverno.io policy types and no longer accepts create or update requests for them"), so I wrote the two policies as CEL policies. The values below are the ones from the IP saving test (large WARM 1 / MIN 3, other sizes WARM 4 / MIN 6). Replace the table with your sizes.</p>
 [[SNIP:yaml]]
 apiVersion: policies.kyverno.io/v1
 kind: ValidatingPolicy
@@ -262,7 +262,7 @@ spec:
           "aws-vpc-cni/minimum-ip-target": variables.v[1]}}}
 [[/SNIP]]
 <p>The gate lets managed node group nodes through on the <code>eks.amazonaws.com/nodegroup</code> label, because they have no Karpenter size label. The <code>orValue(["4", "6"])</code> is the default for sizes not in the table. The gate keeps the same table, so its second rule can deny a binding whose values don't match the node's size; keep the two tables in sync.</p>
-<p>The policies read Nodes with <code>resource.Get()</code>. The default Kyverno install can't, and with failurePolicy Fail every aws-node binding was denied until I added this ClusterRole:</p>
+<p>The policies read Nodes with <code>resource.Get()</code>. The default Kyverno install has no permission for that. With failurePolicy Fail, Kyverno denied every aws-node binding until I added this ClusterRole:</p>
 [[SNIP:yaml]]
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
@@ -281,22 +281,22 @@ rules:
 <section class="sec" id="en-s5"><header class="sec-head"><p class="eyebrow">10</p><h2>When to apply it and what to check first</h2></header><div class="prose">
 <ul>
 <li><b>How much it saves.</b> Work out <code>max(MIN, Pods + WARM)</code> with your current values and the number of regular (non-SGPP) Pods on each small node. If the small nodes already run many Pods, the warm values change little.</li>
-<li><b>How many Pods start at once on the small nodes.</b> WARM 1 / MIN 3 fits nodes where many regular Pods rarely start together. Otherwise WARM 2 / MIN 3 or WARM 3 / MIN 3 trades fewer savings for a faster start (Test 3 · Pod start latency).</li>
-<li><b>Never 0.</b> Keep WARM at 1 or more until <a href="https://github.com/aws/amazon-vpc-cni-k8s/pull/3979" target="_blank" rel="noopener">PR #3979</a> is merged and released (Test 5 · Value mistakes).</li>
-<li><b>A default for every size.</b> Every size Karpenter can launch needs an entry in the table or must fall to the default.</li>
-<li><b>The failure behavior.</b> With Fail, new nodes wait for Kyverno, so run it with high availability. With Ignore, and for a Kyverno scale-down in any case, watch for aws-node Pods without the annotations (Test 4 · Kyverno failure).</li>
-<li><b>How you upgrade aws-node.</b> If your pipeline renders and replaces the whole manifest, put the downward API env into that manifest first (Test 6 · Value change and upgrade).</li>
+<li><b>How many Pods start at once on the small nodes.</b> WARM 1 / MIN 3 fits nodes where many regular Pods rarely start together. Otherwise, WARM 2 / MIN 3 or WARM 3 / MIN 3 saves fewer IPs but starts Pods faster (<a href="#en-t3">Pod start latency</a>).</li>
+<li><b>Never 0.</b> Keep WARM at 1 or more until <a href="https://github.com/aws/amazon-vpc-cni-k8s/pull/3979" target="_blank" rel="noopener">PR #3979</a> is merged and released (<a href="#en-t5">Value mistakes</a>).</li>
+<li><b>A default for every size.</b> Every size Karpenter can launch needs an entry in the table or must fall back to the default.</li>
+<li><b>The failure behavior.</b> With Fail, new nodes wait for Kyverno, so run it with high availability. With Ignore, and whenever Kyverno is scaled down under either setting, watch for aws-node Pods without the annotations (<a href="#en-t4">Kyverno failure</a>).</li>
+<li><b>How you upgrade aws-node.</b> If your pipeline renders and replaces the whole manifest, put the downward API env into that manifest first (<a href="#en-t6">Value change and upgrade</a>).</li>
 <li><b>A narrow policy scope.</b> Keep the policies on <code>aws-node-*</code> bindings in <code>kube-system</code>, so a policy failure can't block other Pods.</li>
 </ul>
 </div></section>
 
 <section class="sec" id="en-s6"><header class="sec-head"><p class="eyebrow">11</p><h2>What I did not test</h2></header><div class="prose">
-<p>The test used one cluster, one Region, and at most 14 nodes at a time. I did not check:</p>
+<p>I tested on one cluster in one Region, with at most 14 nodes at a time. I did not check:</p>
 <ul>
 <li>Very large instances such as 24xlarge. I only kept the size ratio with m6i.4xlarge and m6i.large.</li>
-<li>The VPC CNI as an EKS add-on (the <code>extraEnv</code> route <a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630#issuecomment-4461368990" target="_blank" rel="noopener">the #3630 comment</a> uses), or installed and upgraded with its Helm chart. Whether an add-on update keeps the downward API env is unknown.</li>
+<li>The VPC CNI as an EKS add-on (the <code>extraEnv</code> route <a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630#issuecomment-4461368990" target="_blank" rel="noopener">the #3630 comment</a> uses), or installed and upgraded with its Helm chart. I don't know whether an add-on update keeps the downward API env.</li>
 <li>Prefix delegation (<code>ENABLE_PREFIX_DELEGATION</code>), custom networking (<code>ENIConfig</code>), and IPv6 clusters</li>
-<li>Other admission engines, such as OPA Gatekeeper or your own webhook. The binding and annotation flow is Kubernetes, but the failure behavior in Test 4 is Kyverno's.</li>
+<li>Other admission engines, such as OPA Gatekeeper or your own webhook. Kubernetes handles the binding and annotation flow, but the failure behavior in the Kyverno failure test is specific to Kyverno.</li>
 <li>Karpenter consolidation or drift replacing nodes while the policies change</li>
 </ul>
 </div></section>
