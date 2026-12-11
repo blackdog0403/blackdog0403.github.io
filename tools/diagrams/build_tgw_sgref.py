@@ -18,7 +18,7 @@ import re
 from pathlib import Path
 
 import kit
-from kit import attach, group, icon, legend_icon, legend_line, lines, mark, num, path, rect, svg, t, tag
+from kit import attach, group, icon, legend_icon, legend_line, lines, mark, path, rect, svg, t
 
 REPO = Path(__file__).resolve().parents[2]
 REPORT = REPO / "assets/reports/tgw-sg-referencing-pods.html"
@@ -40,10 +40,14 @@ ALIAS = {1: ("Pod with sg-pod", "sg-pod가 붙은 Pod"), 2: ("Pod without a Pod 
 NAME = {"nfw": ("NFW test", "NFW 테스트")}  # tests without a number
 
 
+def dot(x, y, kind, r=4):
+    """Small coloured marker in front of a row label (no test number)."""
+    return f'<circle cx="{x}" cy="{y}" r="{r}" class="k-fill-{kind}"/>'
+
+
 def label(n, lang):
-    """Full test label as used in the report, e.g. "Test 1 · Pod with sg-pod"."""
-    en, ko = NAME.get(n, (f"Test {n}", f"테스트 {n}"))
-    return f"{en} · {ALIAS[n][0]}" if lang == "en" else f"{ko} · {ALIAS[n][1]}"
+    """Plain test label as used in the report, e.g. "Pod with sg-pod"."""
+    return ALIAS[n][0] if lang == "en" else ALIAS[n][1]
 
 
 CREDIT = ("Icons: AWS Architecture Icons; Kubernetes icons, CC BY 4.0", "아이콘: AWS Architecture Icons, Kubernetes 아이콘(CC BY 4.0)")
@@ -62,12 +66,12 @@ def fig1_detailed():
 
     s += group("ec2", 28, 84, 214, 330, ("EKS node", "EKS 노드"), ("m5.large · trunk ENI on", "m5.large · trunk ENI 사용"))
     # Each Pod card starts with its test badge and alias; the arrow below leaves the card.
-    s += rect(44, 128, 182, 112, "card", 6) + num(60, 145, 1, "ok", 9) + t(75, 149.5, *ALIAS[1], 11.5, 700, "ok")
+    s += rect(44, 128, 182, 112, "card", 6) + dot(66, 145, "ok") + t(75, 149.5, *ALIAS[1], 11.5, 700, "ok")
     s += icon(POD, 52, 162, 34)
     s += lines(94, 176, [("with-sg Pod", "with-sg Pod", 14, 700, "ink"),
                           ("SecurityGroupPolicy:", "SecurityGroupPolicy:", 11, 400, "muted"),
                           ("sg-pod", "sg-pod", 11, 600, "ink"), ("10.50.1.67", "10.50.1.67", 11, 400, "muted")], 16)
-    s += rect(44, 278, 182, 112, "card", 6) + num(60, 295, 2, "deny", 9) + t(75, 299.5, *ALIAS[2], 11.5, 700, "deny")
+    s += rect(44, 278, 182, 112, "card", 6) + dot(66, 295, "deny") + t(75, 299.5, *ALIAS[2], 11.5, 700, "deny")
     s += icon(POD, 52, 312, 34)
     s += lines(94, 326, [("no-sg Pod", "no-sg Pod", 14, 700, "ink"),
                           ("no SecurityGroupPolicy", "SecurityGroupPolicy 없음", 11, 400, "muted"),
@@ -102,8 +106,8 @@ def fig1_detailed():
     s += icon(ATT, 544, 214, 40)
     s += t(564, 272, "Attachment A", "Attachment A", 12, 700, "ink", "middle")
     s += t(564, 288, "SG referencing on", "보안 그룹 참조 켬", 11, 400, "muted", "middle")
-    # Test 3 badge and alias, two lines. The pill starts right of the test 2 path's vertical (x=512).
-    s += rect(520, 312, 98, 52, "pill", 6) + num(532, 338, 3, "acc", 9)
+    # Marker and label, two lines. The pill starts right of the test 2 path's vertical (x=512).
+    s += rect(520, 312, 98, 52, "pill", 6) + dot(536, 330, "acc")
     s += t(545, 334, "Referencing", "참조를", 11, 700, "acc")
     s += t(545, 350, "turned off", "끈 경우", 11, 700, "acc")
 
@@ -143,7 +147,7 @@ def fig1_detailed():
     s += path("M482,356 L512,356 L512,240 L542,240", "deny")
     s += path("M586,234 L664,234", "route") + path("M724,234 L802,234", "route") + path("M846,234 L910,234", "route")
     s += t(694, 178, "same route for", "세 테스트 모두", 11, 400, "muted", "middle")
-    s += t(694, 192, "tests 1–3", "같은 경로", 11, 400, "muted", "middle")
+    s += t(694, 192, "all three tests", "같은 경로", 11, 400, "muted", "middle")
 
     cards = [(16, 1, True, ("Allowed", "허용"),
               ("with-sg Pod, from its branch ENI (sg-pod)", "with-sg Pod, branch ENI(sg-pod)에서 출발"),
@@ -159,8 +163,8 @@ def fig1_detailed():
         s += rect(x, 572, 384, 84, "okbox" if ok else "denybox", 8) + mark(x + 24, 598, ok)
         s += t(x + 44, 603, label(n, "en"), label(n, "ko"), 14, 700, k) + t(x + 368, 603, *res, 14, 700, k, "end")
         s += t(x + 16, 627, *l1, 12, 400, "ink") + t(x + 16, 645, *l2, 12, 600, "muted")
-    s += t(600, 680, "Return traffic is allowed by connection tracking, so sg-db needs no outbound rule.",
-           "응답 트래픽은 연결 추적으로 허용되므로 sg-db에 아웃바운드 규칙이 필요 없습니다.", 12, 400, "muted", "middle")
+    s += t(600, 680, "Connection tracking allows return traffic, so sg-db needs no outbound rule.",
+           "응답 트래픽은 연결 추적으로 허용되므로 sg-db에 아웃바운드 규칙 필요 없음", 12, 400, "muted", "middle")
 
     s += kit.line(16, 700, 1184, 700)
     row1 = [(VPC, "VPC", "VPC"), (SUB, "Private subnet", "프라이빗 서브넷"), (EC2G, "EC2 instance", "EC2 인스턴스"),
@@ -171,16 +175,16 @@ def fig1_detailed():
         s += legend_icon(16 + i * 196, 726, *r, fs=11.5)
     for i, r in enumerate(row2):
         s += legend_icon(16 + i * 196, 754, *r, fs=11.5)
-    lns = [("ok", "Allowed path (test 1)", "허용 경로(테스트 1)"), ("deny", "Blocked path (tests 2, 3)", "차단 경로(테스트 2, 3)"),
+    lns = [("ok", "Allowed path", "허용 경로"), ("deny", "Blocked paths", "차단 경로"),
            ("route", "Shared route through TGW", "TGW를 지나는 공통 경로"), ("attach", "ENI attached to the node (■ = port)", "노드에 연결된 ENI(■ = 포트)")]
     for i, r in enumerate(lns):
         s += legend_line(16 + i * 294, 782, *r, fs=11.5)
     s += t(16, 806, *CREDIT, 11, 400, "muted")
     return svg(1200, 816, s, "Figure 1, detailed. Test setup: VPC A with an EKS node and two Pods, a Transit Gateway, and VPC B "
-               "with the target EC2 instance. Test 1 · Pod with sg-pod is allowed; Test 2 · Pod without a Pod SG and "
-               "Test 3 · Referencing turned off are blocked",
+               "with the target EC2 instance. sg-db allows the Pod with sg-pod and blocks the Pod without a Pod SG and "
+               "the same Pod with referencing turned off",
                "그림 1 자세히 보기. 테스트 구성: EKS 노드와 Pod 두 개가 있는 VPC A, Transit Gateway, 대상 EC2 인스턴스가 있는 VPC B. "
-               "테스트 1 · sg-pod가 붙은 Pod는 허용되고, 테스트 2 · Pod SG가 없는 Pod와 테스트 3 · 참조를 끈 경우는 차단됩니다")
+               "sg-pod가 붙은 Pod는 허용되고, Pod SG가 없는 Pod와 참조를 끈 경우는 차단됩니다")
 
 
 # ============================================================================ Figure 1, concept
@@ -193,9 +197,9 @@ LANES = [  # (test, ok, title, sub, extra, result, detail)
      ("attachment A: referencing off", "attachment A: 참조 끔"), ("Blocked", "차단"), ("timeout", "timeout")),
 ]
 FIG1_LABEL = ("Figure 1. Test setup: three tests from Pods in VPC A through the Transit Gateway to the target in VPC B. "
-              "Test 1 · Pod with sg-pod is allowed; Test 2 · Pod without a Pod SG and Test 3 · Referencing turned off are blocked",
+              "sg-db allows the Pod with sg-pod and blocks the Pod without a Pod SG and the same Pod with referencing turned off",
               "그림 1. 테스트 구성: VPC A의 Pod에서 Transit Gateway를 지나 VPC B의 대상으로 가는 세 테스트. "
-              "테스트 1 · sg-pod가 붙은 Pod는 허용되고, 테스트 2 · Pod SG가 없는 Pod와 테스트 3 · 참조를 끈 경우는 차단됩니다")
+              "sg-pod가 붙은 Pod는 허용되고, Pod SG가 없는 Pod와 참조를 끈 경우는 차단됩니다")
 
 
 def fig1_wide():
@@ -218,7 +222,7 @@ def fig1_wide():
         y = 140 + i * 120
         cy = y + 59
         k = "ok" if ok else "deny"
-        s += rect(28, y, 240, 100, "card", 8) + num(44, y + 17, n, k, 11) + t(62, y + 22, *ALIAS[n], 13, 700, k)
+        s += rect(28, y, 240, 100, "card", 8) + dot(53, y + 18, k) + t(62, y + 22, *ALIAS[n], 13, 700, k)
         s += icon(POD, 38, y + 38, 42)
         s += t(90, y + 54, *title, 15, 700) + t(90, y + 72, *sub, 12, 400, "muted")
         if extra:
@@ -228,7 +232,7 @@ def fig1_wide():
             s += rect(338, cy - 12, 52, 24, "pill", 12) + t(364, cy + 5, "off", "off", 12, 700, "acc", "middle")
         s += mark(470, cy - 22, ok, 10) + t(488, cy - 17, *res, 13.5, 700, "ok" if ok else "deny")
         s += t(488, cy + 20, *res2, 12, 400, "muted")
-    s += t(410, 522, "Return traffic is allowed by connection tracking.", "응답 트래픽은 연결 추적으로 허용됩니다.", 12, 400, "muted", "middle")
+    s += t(410, 522, "Connection tracking allows return traffic.", "응답 트래픽은 연결 추적으로 허용됨.", 12, 400, "muted", "middle")
     items = [(VPC, "VPC", "VPC"), (EKS, "Amazon EKS", "Amazon EKS"), (POD, "Pod", "Pod"),
              (TGW, "Transit Gateway", "Transit Gateway"), (EC2G, "EC2 instance", "EC2 인스턴스"), (FL, "Flow Logs", "Flow Logs")]
     for i, r in enumerate(items):
@@ -249,7 +253,7 @@ def fig1_narrow():
     for i, (n, ok, title, sub, extra, res, res2) in enumerate(LANES):
         y = 168 + i * 138
         s += rect(12, y, 336, 124, "okbox" if ok else "denybox", 10)
-        s += num(34, y + 22, n, "ok" if ok else "deny", 11)
+        s += dot(44, y + 22, "ok" if ok else "deny")
         s += t(54, y + 27, *ALIAS[n], 14, 700, "ok" if ok else "deny")
         s += t(24, y + 48, f"{title[0]} · {sub[0]}", f"{title[1]} · {sub[1]}", 12, 400, "muted")
         cy = y + 76
@@ -261,7 +265,7 @@ def fig1_narrow():
         s += mark(318, cy, ok, 12)
         s += t(24, y + 112, f"{res[0]} · {res2[0]}" + (" · attachment A referencing off" if extra else ""),
                f"{res[1]} · {res2[1]}" + (" · attachment A 참조 끔" if extra else ""), 12.5, 700, "ok" if ok else "deny")
-    s += t(180, 600, "Return traffic: allowed by connection tracking.", "응답 트래픽은 연결 추적으로 허용됩니다.", 12, 400, "muted", "middle")
+    s += t(180, 600, "Return traffic: allowed by connection tracking.", "응답 트래픽은 연결 추적으로 허용됨.", 12, 400, "muted", "middle")
     s += credit_narrow(624)
     return svg(360, 650, s, *FIG1_LABEL, cls="bdk-narrow")
 
@@ -297,12 +301,12 @@ ROWS = [
          n_rule=("sg-db: + 8080 ← node SG, match", "sg-db: 8080 ← 노드 SG 규칙 추가, 일치"),
          n_res=("Allowed for every Pod on the node", "그 노드의 모든 Pod 허용")),
 ]
-FIG2_LABEL = ("Figure 2. What sg-db sees by mode. In strict mode, Test 1 · Pod with sg-pod keeps the Pod IP and is judged by "
-              "sg-pod: allowed. Standard mode with EXTERNALSNAT=false SNATs to the node IP: Test 4a · Standard mode, sg-pod "
-              "rule only is blocked; Test 4b · Standard mode, node SG rule added allows every Pod on the node",
-              "그림 2. 모드에 따라 sg-db에 보이는 출발지. strict 모드의 테스트 1 · sg-pod가 붙은 Pod는 Pod IP가 그대로 "
+FIG2_LABEL = ("Figure 2. What sg-db sees by mode. In strict mode, the Pod with sg-pod keeps the Pod IP, and the sg-pod rule "
+              "allows it. Standard mode with EXTERNALSNAT=false SNATs to the node IP: with the sg-pod rule only, sg-db "
+              "blocks the Pod; with a node SG rule added, sg-db allows every Pod on the node",
+              "그림 2. 모드에 따라 sg-db에 보이는 출발지. strict 모드에서 sg-pod가 붙은 Pod는 Pod IP가 그대로 "
               "유지되어 sg-pod 규칙으로 허용됩니다. standard 모드에서 EXTERNALSNAT=false이면 노드 IP로 SNAT되므로, "
-              "테스트 4a · standard 모드, sg-pod 규칙만에서는 차단되고, 테스트 4b · standard 모드, 노드 SG 규칙 추가에서는 "
+              "sg-pod 규칙만 두면 차단되고, 노드 SG 규칙을 추가하면 "
               "그 노드의 모든 Pod가 허용됩니다")
 
 
@@ -318,8 +322,8 @@ def fig2_wide():
         y = 116 + i * 130
         cy = y + 46
         k = "ok" if r["ok"] else "deny"
-        # row header: test badge and alias, above the row's cards
-        s += tag(34, y - 15, r["tag"], k, 20, 12.5) + t(54, y - 10.5, *ALIAS[r["n"]], 12.5, 700, k)
+        # row header: marker and label, above the row's cards
+        s += dot(45, y - 15, k) + t(54, y - 10.5, *ALIAS[r["n"]], 12.5, 700, k)
         # Pod
         s += rect(14, y, 158, 92, "card", 8) + icon(POD, 22, y + 8, 30)
         if r["tag"] == "4b":
@@ -360,7 +364,7 @@ def fig2_narrow():
         y = 8 + i * 176
         k = "ok" if r["ok"] else "deny"
         s += rect(8, y, 344, 164, "okbox" if r["ok"] else "denybox", 10)
-        s += tag(32, y + 22, r["tag"], k, 22, 13) + t(56, y + 27, *ALIAS[r["n"]], 14, 700, k)
+        s += dot(47, y + 22, k) + t(56, y + 27, *ALIAS[r["n"]], 14, 700, k)
         cy = y + 58
         s += icon(POD, 18, cy - 14, 28) + path(f"M48,{cy} L78,{cy}", "plain")
         s += rect(80, cy - 12, 84, 24, "card", 12) + t(122, cy + 4.5, *r["src"], 12, 700, "ink", "middle")
@@ -397,13 +401,13 @@ ROWS3 = [
          n_rule=("sg-db: same 8080 ← sg-pod rule, no match", "sg-db: 같은 8080 ← sg-pod 규칙과 맞지 않음"),
          n_res=("Blocked · timeout · REJECT", "차단 · timeout · REJECT")),
 ]
-FIG3_LABEL = ("Figure 3. The same sg-pod rule without and with a Network Firewall endpoint on the path. Test 1 · Pod with "
-              "sg-pod goes from the Pod IP through the TGW and is judged by sg-pod: allowed. NFW test · NFW endpoint path "
-              "inside the VPC goes from the Pod IP through a Network Firewall endpoint inside VPC A and the TGW, and the "
-              "same sg-pod rule does not match: blocked",
-              "그림 3. 경로에 Network Firewall endpoint가 없을 때와 있을 때 같은 sg-pod 규칙의 결과. 테스트 1 · sg-pod가 "
-              "붙은 Pod는 Pod IP로 TGW를 지나 sg-pod 규칙으로 허용됩니다. NFW 테스트 · VPC 안 NFW endpoint 경로는 Pod "
-              "IP로 VPC A 안의 Network Firewall endpoint와 TGW를 지나며, 같은 sg-pod 규칙과 맞지 않아 차단됩니다")
+FIG3_LABEL = ("Figure 3. The same sg-pod rule without and with a Network Firewall endpoint on the path. Without a firewall, "
+              "traffic from the Pod IP goes through the TGW, and the sg-pod rule allows it. Through a Network Firewall "
+              "endpoint inside VPC A and the TGW, the same sg-pod rule does not match, and sg-db blocks the "
+              "connection",
+              "그림 3. 경로에 Network Firewall endpoint가 없을 때와 있을 때 같은 sg-pod 규칙의 결과. 방화벽이 없으면 "
+              "Pod IP로 TGW를 지나 sg-pod 규칙으로 허용됩니다. VPC A 안의 Network Firewall endpoint와 TGW를 "
+              "지나면 같은 sg-pod 규칙과 맞지 않아 차단됩니다")
 FIG3_LINES = [("plain", "Inside VPC A, before any judgement", "VPC A 안의 구간"),
               ("ok", "Allowed: HTTP 200, ACCEPT", "허용: HTTP 200, ACCEPT"),
               ("deny", "Blocked: timeout, REJECT", "차단: timeout, REJECT")]
@@ -422,9 +426,8 @@ def fig3_wide():
         y = 116 + i * 130
         cy = y + 46
         k = "ok" if r["ok"] else "deny"
-        # row header: test badge and alias, above the row's cards
-        w = 12 + len(r["tag"]) * 12.5 * 0.62
-        s += tag(24 + w / 2, y - 15, r["tag"], k, 20, 12.5) + t(round(34 + w), y - 10.5, *ALIAS[r["n"]], 12.5, 700, k)
+        # row header: marker and label, above the row's cards
+        s += dot(45, y - 15, k) + t(54, y - 10.5, *ALIAS[r["n"]], 12.5, 700, k)
         s += t(816, y - 10.5, *r["date"], 12, 400, "muted", "end")
         # Pod: the same Pod settings in both rows
         s += rect(14, y, 132, 92, "card", 8) + icon(POD, 22, y + 8, 30)
@@ -471,8 +474,7 @@ def fig3_narrow():
         y = 8 + i * 194
         k = "ok" if r["ok"] else "deny"
         s += rect(8, y, 344, 182, "okbox" if r["ok"] else "denybox", 10)
-        w = 12 + len(r["tag"]) * 13 * 0.62
-        s += tag(20 + w / 2, y + 22, r["tag"], k, 22, 13) + t(round(28 + w), y + 27, *ALIAS[r["n"]], 14, 700, k)
+        s += dot(47, y + 22, k) + t(56, y + 27, *ALIAS[r["n"]], 14, 700, k)
         cy = y + 58
         s += icon(POD, 18, cy - 14, 28) + path(f"M48,{cy} L78,{cy}", "plain")
         s += rect(80, cy - 12, 84, 24, "card", 12) + t(122, cy + 4.5, "Pod IP", None, 12, 700, "ink", "middle")

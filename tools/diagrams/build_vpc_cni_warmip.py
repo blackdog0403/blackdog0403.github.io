@@ -6,9 +6,9 @@ Writes the build fragments to tools/diagrams/out/vpc-cni-warmip-kyverno/ (not pu
 excluded from the site):
     kit.html               kit <style> and sprite (icons, arrowheads), once per page
     fig1.en.html / .ko     Figure 1, how method 2 gets per-size values into aws-node (wide + phone layout)
-    fig2.en.html / .ko     Figure 2, normal operation vs small nodes filling in, subnet IPs (wide + phone layout)
-    fig3.en.html / .ko     Figure 3, what happens when admission fails (wide + phone layout)
-    fig4.en.html / .ko     test order on the one test cluster (wide + phone layout); the report numbers it Figure 2
+    fig2.en.html / .ko     Figure 3 in the report, normal operation vs small nodes filling in, subnet IPs (wide + phone layout)
+    fig3.en.html / .ko     Figure 4 in the report, what happens when admission fails (wide + phone layout)
+    fig4.en.html / .ko     Figure 2 in the report, test order on the one test cluster (wide + phone layout)
     preview-figN.LANG.html one figure, wide layout, light mode, for screenshots of the figures
 When assets/reports/vpc-cni-warmip-kyverno.html exists, it also puts the kit block and the figures
 between its <!-- bdk:NAME --> ... <!-- /bdk:NAME --> markers.
@@ -151,11 +151,11 @@ def fig1_narrow():
 
 
 # ============================================================================ Figure 2
-FIG2_LABEL = ("Figure 2. Subnet IPs in normal operation and after small nodes fill in for a large one, with 3 regular Pods per node. Normally one "
+FIG2_LABEL = ("Figure 3. Subnet IPs in normal operation and after small nodes fill in for a large one, with 3 regular Pods per node. Normally one "
               "large node holds 8 subnet IPs. When the same CPU runs on 8 small nodes with the same values (WARM 4 / MIN 6), "
               "each holds 8 and the total is 64. With lower values on the small nodes only (WARM 1 / MIN 3), each holds 5 "
               "and the total is 40",
-              "그림 2. 노드당 일반 Pod 3개일 때 평소와 작은 노드로 대신 채운 뒤의 서브넷 IP. 평소에는 큰 노드 1대가 서브넷 IP 8개를 "
+              "그림 3. 노드당 일반 Pod 3개일 때 평소와 작은 노드로 대신 채운 뒤의 서브넷 IP. 평소에는 큰 노드 1대가 서브넷 IP 8개를 "
               "씁니다. 같은 CPU를 작은 노드 8대로 채우면, 같은 값(WARM 4 / MIN 6)일 때 노드마다 8개, 합계 64개입니다. 작은 "
               "노드만 낮은 값(WARM 1 / MIN 3)을 주면 노드마다 5개, 합계 40개입니다")
 CELL, GAP = 8, 3
@@ -257,15 +257,15 @@ def fig2_narrow():
 
 
 # ============================================================================ Figure 3
-FIG3_LABEL = ("Figure 3. What happens to a new node's aws-node when admission fails. Normal: values applied, Ready in about "
+FIG3_LABEL = ("Figure 4. What happens to a new node's aws-node when admission fails. Normal: values applied, Ready in about "
               "30 s. Admission unreachable with failurePolicy Fail: binding is denied and the node stays NotReady, then "
               "recovers by itself with the right values. Unreachable with Ignore, or Kyverno scaled to 0 (it removes its "
               "webhooks): the node is Ready but aws-node runs on the defaults until it is restarted. Other Pods were not "
               "affected in any case",
-              "그림 3. admission 장애 때 새 노드의 aws-node. 정상이면 값이 들어가고 약 30초에 Ready. admission 응답 불가 + "
-              "failurePolicy Fail이면 binding이 거부돼 노드가 NotReady로 남고, 복구되면 맞는 값으로 저절로 회복. 응답 불가 + "
-              "Ignore이거나 Kyverno를 replica 0으로 내리면(webhook 삭제) 노드는 Ready지만 aws-node는 재시작 전까지 기본값으로 "
-              "동작. 어느 경우든 다른 Pod는 영향 없음")
+              "그림 4. admission 장애 때 새 노드의 aws-node. 정상이면 값이 들어가고 약 30초에 Ready가 됩니다. admission 응답 불가 + "
+              "failurePolicy Fail이면 binding이 거부돼 노드가 NotReady로 남고, 복구되면 맞는 값으로 저절로 회복합니다. 응답 불가 + "
+              "Ignore이거나 Kyverno를 replica 0으로 내리면(Kyverno가 webhook을 삭제) 노드는 Ready가 되지만 aws-node는 재시작 전까지 기본값으로 "
+              "동작합니다. 어느 경우든 다른 Pod는 영향을 받지 않았습니다")
 ROWS3 = [
     dict(ok=(True, True, True), s=(("Normal", "정상"), ("Admission answers", "admission 응답 정상")),
          b=(("Values added", "값이 들어감"), ("WARM 1 / MIN 3", "WARM 1 / MIN 3")),
@@ -285,7 +285,7 @@ ROWS3 = [
          r=(("Stays on defaults", "기본값 그대로"), ("until aws-node restarts", "aws-node 재시작 전까지"))),
 ]
 NOTE3 = ("In every case, Pods other than aws-node were scheduled as usual: the policy matches only aws-node-* bindings in kube-system.",
-         "어느 경우든 aws-node가 아닌 Pod는 정상 배치됐어요. 정책이 kube-system의 aws-node-* binding만 대상으로 하기 때문이에요.")
+         "어느 경우든 aws-node가 아닌 Pod는 정상 배치됨. 정책이 kube-system의 aws-node-* binding만 대상으로 함.")
 LINES3 = [("ok", "As intended", "의도대로 동작"), ("deny", "Node unusable or wrong values", "노드를 못 쓰거나 값이 틀림")]
 
 
@@ -340,7 +340,7 @@ def fig3_narrow():
             if r[key][1][0]:
                 s += t(48, yy + 15, *r[key][1], 12, 400, "muted")
         y += 180
-    s += t(12, y + 6, "Other Pods were not affected in any case.", "어느 경우든 다른 Pod는 영향이 없었어요.", 12, 400, "ink")
+    s += t(12, y + 6, "Other Pods were not affected in any case.", "어느 경우든 다른 Pod는 영향 없음.", 12, 400, "ink")
     for j, r in enumerate(LINES3):
         s += legend_line(12, y + 32 + j * 22, *r)
     s += t(12, y + 84, *CREDIT, 12, 400, "muted")
@@ -348,48 +348,47 @@ def fig3_narrow():
 
 
 # ============================================================================ Figure 4 (test order)
-FIG4_LABEL = ("Test order. All tests ran one after another on the same cluster (EKS 1.36, one Karpenter NodePool, Kyverno): "
-              "the small-node fleet with one value and then per-size values (Tests 1 and 2), regular Pod bursts (Test 3), "
-              "value mistakes (Test 5), Kyverno failures (Test 4), value change and upgrade with method 2 (Test 6), "
-              "method 1 (Tests 1 and 6), and SGPP Pod bursts (Test 3). At the end the test nodes were removed and method 2 "
-              "was put back",
-              "테스트 순서. 모든 테스트를 같은 클러스터(EKS 1.36, Karpenter NodePool 1개, Kyverno)에서 차례로 돌렸습니다. "
-              "작은 노드 fleet을 같은 값, 크기별 값으로 띄우고(테스트 1·2), 일반 Pod 버스트(테스트 3), 값 설정 실수(테스트 5), "
-              "Kyverno 장애(테스트 4), 방법 2 값 변경과 업그레이드(테스트 6), 방법 1(테스트 1·6), SGPP Pod 버스트(테스트 3) 순서입니다. "
+FIG4_LABEL = ("Figure 2. Test order. I ran every test one after another on the same cluster (EKS 1.36, one Karpenter NodePool, Kyverno): "
+              "the small-node fleet with one value and then per-size values, regular Pod bursts, value mistakes, "
+              "Kyverno failures, value change and upgrade with method 2, method 1, and SGPP Pod bursts. "
+              "At the end I removed the test nodes and put method 2 back",
+              "그림 2. 테스트 순서. 모든 테스트를 같은 클러스터(EKS 1.36, Karpenter NodePool 1개, Kyverno)에서 차례로 돌렸습니다. "
+              "작은 노드 fleet을 같은 값, 크기별 값으로 띄우고, 일반 Pod 버스트, 값 설정 실수, Kyverno 장애, "
+              "방법 2 값 변경과 업그레이드, 방법 1, SGPP Pod 버스트 순서입니다. "
               "끝나면 테스트 노드를 지우고 방법 2로 되돌렸습니다")
 # (test pill, what I changed: 2 lines, what I measured: 2 lines, launches new nodes)
 ROWS4 = [
-    (("Tests 1 · 2", "테스트 1 · 2"),
+    (("Per-size values · IPs", "크기별 값 · IP 절감"),
      [("Method 2, one value for all sizes, then per size", "방법 2, 모든 크기 같은 값 → 크기별 값"),
       ("New nodes: 4xlarge × 1 + large × 8", "새 노드: 4xlarge 1대 + large 8대")],
      [("Values on each new aws-node, gate denials", "새 aws-node마다 값, gate 거부"),
       ("Subnet IPs per node and in total", "노드별·전체 서브넷 IP")], True),
-    (("Test 3", "테스트 3"),
+    (("Pod start latency", "Pod 시작 지연"),
      [("One large node: regular Pods 3 → 13", "large 1대: 일반 Pod 3 → 13개"),
       ("for WARM 4, 3, 2, 1 (MIN 6, 3, 3, 3)", "WARM 4, 3, 2, 1(MIN 6, 3, 3, 3)마다")],
      [("Seconds until the last Pod is Ready", "마지막 Pod Ready까지 걸린 시간"),
       ("Pods started at once", "바로 뜬 Pod 수")], False),
-    (("Test 5", "테스트 5"),
+    (("Value mistakes", "값 설정 실수"),
      [("Policy without a default + an xlarge node", "기본값 없는 정책 + xlarge 1대"),
       ("large node: WARM 0 / MIN 0, WARM 0 / MIN 3", "large 노드에 WARM 0 / MIN 0, WARM 0 / MIN 3")],
      [("IPs the node holds", "노드가 잡은 IP"),
       ("Pods that get no IP", "IP를 못 받는 Pod")], True),
-    (("Test 4", "테스트 4"),
+    (("Kyverno failure", "Kyverno 장애"),
      [("Kyverno at 0 replicas, or no endpoints", "Kyverno replica 0, 또는 엔드포인트 비움"),
       ("(Fail / Ignore), then one new node", "(Fail / Ignore) 뒤 새 노드 1대")],
      [("Node Ready, values on aws-node", "노드 Ready, aws-node 값"),
       ("Other Pods, recovery", "다른 Pod, 복구 뒤 상태")], True),
-    (("Test 6 · method 2", "테스트 6 · 방법 2"),
+    (("Upgrade · method 2", "업그레이드 · 방법 2"),
      [("WARM 1 → 2 → 1 (MIN 3) with ping", "ping을 돌리며 WARM 1 → 2 → 1(MIN 3)"),
       ("v1.23.2 → v1.23.3 by apply, by replace", "v1.23.2 → v1.23.3, apply와 replace")],
      [("Time to new values, ping loss", "새 값 반영 시간, ping 손실"),
       ("Downward API env after upgrade", "업그레이드 뒤 downward API env")], False),
-    (("Tests 1 · 6 · method 1", "테스트 1 · 6 · 방법 1"),
+    (("Method 1", "방법 1"),
      [("One DaemonSet per size, 4 new large nodes", "DaemonSet 분리, 새 large 4대"),
       ("apply upgrade, value change with ping", "apply 업그레이드, ping을 돌리며 값 변경")],
      [("Which aws-node lands on a new node", "새 노드에 뜨는 aws-node"),
       ("Affinity after upgrade, ping loss", "업그레이드 뒤 affinity, ping 손실")], True),
-    (("Test 3 · SGPP", "테스트 3 · SGPP"),
+    (("SGPP Pod start", "SGPP Pod 시작"),
      [("ENABLE_POD_ENI on, SGPP Pods 0 → 9", "ENABLE_POD_ENI 켜고 SGPP Pod 0 → 9개"),
       ("for WARM 1 / MIN 3 and WARM 4 / MIN 6", "WARM 1 / MIN 3, WARM 4 / MIN 6마다")],
      [("Seconds until all 9 are Ready", "9개 모두 Ready까지 걸린 시간"),
