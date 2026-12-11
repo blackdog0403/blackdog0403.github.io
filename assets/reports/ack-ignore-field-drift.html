@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Splitting One AWS Resource Between Owners with ACK ignore-field-drift</title>
+<title>Sharing and Moving AWS Resources with ACK ignore-field-drift, adopt and read-only</title>
 <meta name="description" content="When ACK manages an ALB TargetGroup and the AWS Load Balancer Controller attaches pods with a TargetGroupBinding, two controllers reconcile one TargetGroup. This post reads the ACK and LBC code and tests it on two EKS clusters: the conflict, what the ignore-field-drift annotation changes, the LBC target cache, and how read-only, adopt and adopt-or-create behave in migrations and blue/green cluster upgrades.">
 <script>
 /* 첫 화면을 그리기 전에 언어와 테마를 정한다. 기본은 영어. ?lang=en|ko 가 localStorage보다 우선한다.
@@ -108,7 +108,7 @@ table{border-collapse:collapse;width:100%;background:var(--surface);font-size:14
 th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
 th{background:var(--soft);font-weight:700}
 .cap{font-size:13px;color:var(--muted);margin:6px 0 18px}
-/* Table 2: cells wrap between words only. On narrow screens the table keeps its min width and .scroll scrolls it sideways. */
+/* Table 3: cells wrap between words only. On narrow screens the table keeps its min width and .scroll scrolls it sideways. */
 .results{min-width:40rem}
 .results th,.results td{overflow-wrap:normal}
 .results td:first-child{min-width:8.5em}
@@ -203,9 +203,9 @@ html[data-lang="ko"] .bdk .l-en,html:not([data-lang="ko"]) .bdk .l-ko{display:no
 </nav>
 
 <header class="masthead">
-<div class="meta-top"><span><span class="l-ko">게시 2026-12-10</span><span class="l-en">Published 2026-12-10</span></span><span>Kubernetes</span><span><span class="l-ko">읽는 시간 22분</span><span class="l-en">22 min read</span></span></div>
-<h1><span class="l-ko">ACK ignore-field-drift로 AWS 리소스 하나를 여러 주인이 나눠 관리하기</span><span class="l-en">Splitting one AWS resource between owners with ACK ignore-field-drift</span></h1>
-<p class="thesis"><span class="l-ko">EKS를 여러 팀이 함께 쓰다 보면 ALB와 TargetGroup은 플랫폼 팀이 ACK로 관리하고, pod 연결은 앱 팀이 LBC의 TargetGroupBinding으로 맡는 경우가 많습니다. 그러면 TargetGroup 하나를 두 컨트롤러가 각자 reconcile하게 되는데요, ACK에 있는 <code>ignore-field-drift</code> annotation으로 이 둘을 필드 단위로 나눌 수 있는지 EKS 클러스터 두 개로 직접 테스트해 봤습니다. annotation이 없으면 ACK는 LBC가 등록한 pod IP를 3초 안에 지웠고, <code>spec.targets</code>를 무시하게 하자 더는 지우지 않았습니다. 블루그린 클러스터 업그레이드처럼 두 클러스터의 LBC가 같은 TargetGroup을 쓸 때는 모든 TGB에 <code>multiClusterTargetGroup: true</code>를 둬야 서로의 pod IP를 지우지 않았습니다. LBC가 target 목록을 5분 동안 저장해 두고 쓰기 때문에, 지우는 일은 바로가 아니라 그 목록을 새로 읽을 때 일어났습니다.</span><span class="l-en">When several teams share EKS, the platform team often manages the ALB and TargetGroup with ACK while app teams attach pods with an LBC TargetGroupBinding. Two controllers then reconcile the same TargetGroup, so I tested on two EKS clusters whether ACK's <code>ignore-field-drift</code> annotation can split ownership by field. Without the annotation, ACK removed the pod IPs LBC had registered within 3 seconds; with <code>spec.targets</code> ignored, it stopped. When the LBCs of two clusters share one TargetGroup, as in a blue/green cluster upgrade, every TGB needed <code>multiClusterTargetGroup: true</code> to keep them from removing each other's pod IPs. LBC keeps the target list for 5 minutes, so the removals happened when it read the list again, not right away.</span></p>
+<div class="meta-top"><span><span class="l-ko">게시 2026-12-12</span><span class="l-en">Published 2026-12-12</span></span><span>Kubernetes</span><span><span class="l-ko">읽는 시간 22분</span><span class="l-en">22 min read</span></span></div>
+<h1><span class="l-ko">ACK ignore-field-drift, adopt, read-only로 공유 리소스 나눠 관리하고 옮기기</span><span class="l-en">Sharing and moving AWS resources with ACK ignore-field-drift, adopt and read-only</span></h1>
+<p class="thesis"><span class="l-ko">Terraform의 <code>ignore_changes</code>, <code>import</code>, <code>data</code> 소스처럼 ACK에도 리소스를 나눠 관리하고 넘겨받는 annotation이 있습니다. 이 글은 그 사례 하나를 깊게 봅니다. EKS를 여러 팀이 함께 쓰다 보면 ALB와 TargetGroup은 플랫폼 팀이 ACK로 관리하고, pod 연결은 앱 팀이 LBC의 TargetGroupBinding으로 맡는 경우가 많습니다. 그러면 TargetGroup 하나를 두 컨트롤러가 각자 reconcile하게 되는데요, ACK에 있는 <code>ignore-field-drift</code> annotation으로 이 둘을 필드 단위로 나눌 수 있는지 EKS 클러스터 두 개로 직접 테스트해 봤습니다. annotation이 없으면 ACK는 LBC가 등록한 pod IP를 3초 안에 지웠고, <code>spec.targets</code>를 무시하게 하자 더는 지우지 않았습니다. 블루그린 클러스터 업그레이드처럼 두 클러스터의 LBC가 같은 TargetGroup을 쓸 때는 모든 TGB에 <code>multiClusterTargetGroup: true</code>를 둬야 서로의 pod IP를 지우지 않았습니다. LBC가 target 목록을 5분 동안 저장해 두고 쓰기 때문에, 지우는 일은 바로가 아니라 그 목록을 새로 읽을 때 일어났습니다.</span><span class="l-en">Like Terraform's <code>ignore_changes</code>, <code>import</code> and <code>data</code> sources, ACK has annotations for sharing a resource and taking one over. This post looks closely at one case. When several teams share EKS, the platform team often manages the ALB and TargetGroup with ACK while app teams attach pods with an LBC TargetGroupBinding. Two controllers then reconcile the same TargetGroup, so I tested on two EKS clusters whether ACK's <code>ignore-field-drift</code> annotation can split ownership by field. Without the annotation, ACK removed the pod IPs LBC had registered within 3 seconds; with <code>spec.targets</code> ignored, it stopped. When the LBCs of two clusters share one TargetGroup, as in a blue/green cluster upgrade, every TGB needed <code>multiClusterTargetGroup: true</code> to keep them from removing each other's pod IPs. LBC keeps the target list for 5 minutes, so the removals happened when it read the list again, not right away.</span></p>
 <div class="tags"><span>#AWS Controllers for Kubernetes</span><span>#ignore-field-drift</span><span>#AWS Load Balancer Controller</span><span>#TargetGroupBinding</span><span>#Amazon EKS</span><span>#Blue/green deployment</span></div>
 <ul class="facts">
 <li><span class="l-ko"><b>다툼의 대상은 target 목록입니다</b>: ACK TargetGroup CR(custom resource)의 <code>spec.targets</code>는 late-init이 없습니다. 그래서 비워 두면 ACK는 "target 0개"를 원한다고 보고, LBC가 등록한 pod IP를 다음 reconcile 때 등록 해제합니다. 직접 테스트해 보니 spec을 바꿀 때와 컨트롤러를 재시작할 때 모두 3초 안에 pod IP가 지워졌습니다.</span><span class="l-en"><b>The fight is over the target list</b>: <code>spec.targets</code> on the ACK TargetGroup custom resource (CR) is not late-initialized. Left unset, it means "zero targets" to ACK, which deregisters the pod IPs LBC registered on its next reconcile. In my test both a spec edit and a controller restart removed the pod IPs within 3 seconds.</span></li>
@@ -254,6 +254,17 @@ html[data-lang="ko"] .bdk .l-en,html:not([data-lang="ko"]) .bdk .l-ko{display:no
 
 <section class="sec" id="en-intro"><header class="sec-head"><h2>Why I tested this</h2></header><div class="prose">
 <p>When several teams share Amazon EKS, they often split load balancer ownership. The platform team creates the ALB (Application Load Balancer), its Listener and the TargetGroup with ACK (AWS Controllers for Kubernetes) and keeps them in Git. App teams run the AWS Load Balancer Controller (LBC) in each cluster and attach pods to that TargetGroup. Splitting the lifecycle this way means two controllers reconcile the same TargetGroup, and ACK can end up deregistering the pod IPs that LBC registered.</p>
+<p>Several tools sharing one resource is a common pattern in IaC (infrastructure as code). In Terraform you keep attributes that another tool changes out of the plan with <a href="https://developer.hashicorp.com/terraform/language/meta-arguments/lifecycle#ignore_changes" target="_blank" rel="noopener"><code>lifecycle { ignore_changes }</code></a>, take over an existing resource with <a href="https://developer.hashicorp.com/terraform/language/import" target="_blank" rel="noopener"><code>import</code></a>, and only read a resource you must not change with a <a href="https://developer.hashicorp.com/terraform/language/data-sources" target="_blank" rel="noopener"><code>data</code> source</a>. ACK has annotations for the same jobs. This post uses an ALB TargetGroup and LBC as the example, but the same annotations work on other resources.</p>
+<div class="scroll"><table>
+<thead><tr><th>ACK annotation</th><th>Similar in Terraform</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>services.k8s.aws/ignore-field-drift</code></td><td><code>lifecycle { ignore_changes }</code></td><td>Does not revert the listed fields when another tool changes them</td></tr>
+<tr><td><code>services.k8s.aws/adoption-policy: adopt</code></td><td><code>import</code></td><td>Takes over an existing resource and fills the spec from AWS</td></tr>
+<tr><td><code>services.k8s.aws/adoption-policy: adopt-or-create</code></td><td>No direct match</td><td>Takes over the resource if it exists, creates it if not, and keeps the declared spec</td></tr>
+<tr><td><code>services.k8s.aws/read-only: "true"</code></td><td><code>data</code> source</td><td>Reads the resource and does not write to AWS</td></tr>
+</tbody>
+</table></div>
+<p class="cap"><b>Table 1.</b> ACK annotations and the Terraform features they resemble. They do similar jobs, but they work differently inside.</p>
 <p>The ACK runtime has a <code>services.k8s.aws/ignore-field-drift</code> annotation aimed at exactly this: it splits ownership of one resource by field. It is still behind an Alpha feature gate, and few documents describe how it behaves. The read-only, adopt and adopt-or-create annotations you combine with it during a blue/green cluster upgrade (building a new cluster next to the current one and moving over) also behave quite differently depending on the mix. So I read the code and tested it with two EKS clusters. I checked three questions:</p>
 <ul>
 <li>Why does ACK remove the pod IPs that LBC registered, and does ignore-field-drift stop it?</li>
@@ -279,7 +290,7 @@ html[data-lang="ko"] .bdk .l-en,html:not([data-lang="ko"]) .bdk .l-ko{display:no
 <tr><td>TargetGroupBinding (TGB)</td><td>Someone else, before the TGB exists</td><td>Only keeps the target list of that TargetGroup in sync with the pods behind a Service</td></tr>
 </tbody>
 </table></div>
-<p class="cap"><b>Table 1.</b> LBC modes. LBC also uses TGBs internally for Ingress and Service (<a href="https://github.com/kubernetes-sigs/aws-load-balancer-controller/blob/a440fb6/docs/guide/targetgroupbinding/targetgroupbinding.md?plain=1#L1-L18" target="_blank" rel="noopener">TargetGroupBinding docs</a>).</p>
+<p class="cap"><b>Table 2.</b> LBC modes. LBC also uses TGBs internally for Ingress and Service (<a href="https://github.com/kubernetes-sigs/aws-load-balancer-controller/blob/a440fb6/docs/guide/targetgroupbinding/targetgroupbinding.md?plain=1#L1-L18" target="_blank" rel="noopener">TargetGroupBinding docs</a>).</p>
 <p>A TGB is the Ingress or Service mode with ALB and TargetGroup creation taken out. Two things are manual: preparing the ALB and TargetGroup, and declaring the binding with <code>serviceRef</code> and <code>targetGroupARN</code>. Registering and deregistering pod IPs as pods come and go stays automatic. In IP mode LBC matches the Service endpoints against the registered targets, registers the missing ones and deregisters the rest (<a href="https://github.com/kubernetes-sigs/aws-load-balancer-controller/blob/a440fb6/pkg/targetgroupbinding/resource_manager.go#L218-L257" target="_blank" rel="noopener">resource_manager.go</a>).</p>
 <p>Why not let LBC create its own TargetGroup? The Listener belongs to the platform team, and its forward action names the TargetGroup that the platform team created. A TargetGroup that LBC creates on its own is not on that Listener. Attaching several TargetGroups to the ALB does not change this, because each TargetGroup still has one owner for its settings (ACK) and another for its target list (LBC).</p>
 <p>So ACK and LBC both reconcile the same TargetGroup. The rest of this post is about what each of them writes, and how to keep them out of each other's way.</p>
@@ -287,7 +298,7 @@ html[data-lang="ko"] .bdk .l-en,html:not([data-lang="ko"]) .bdk .l-ko{display:no
 <li><b>Sharing to split roles</b>: ACK and LBC share a TargetGroup because one team owns the settings and the other owns the targets. This happens with a single cluster.</li>
 <li><b>Sharing for a cutover without downtime</b>: the LBCs of a blue and a green cluster register pods into the same TargetGroup, so traffic moves with replica counts and the Listener does not change.</li>
 </ul></div>
-<p>In this post, a blue/green cluster upgrade means replacing a whole cluster. You build a new cluster (green) next to the one serving traffic (blue), move workloads and traffic to green, then delete blue. Teams use it to jump several Kubernetes versions at once or to rebuild a cluster with a new setup, and the <a href="https://docs.aws.amazon.com/eks/latest/best-practices/cluster-upgrades.html#bluegreen" target="_blank" rel="noopener">EKS best practices guide</a> lists it as an alternative to in-place upgrades. The same guide notes that load balancers can't easily span multiple clusters, and that is the part this post covers: blue and green sharing one TargetGroup. Two things move to green: the ACK CRs that manage AWS resources such as the ALB and TargetGroup, and the LBC that attaches pods to that TargetGroup.</p>
+<p>In this post, a blue/green cluster upgrade means replacing a whole cluster. You build a new cluster (green) next to the one serving traffic (blue), move workloads and traffic to green, then delete blue. Teams use it to jump several Kubernetes versions at once or to rebuild a cluster with a new setup, and the <a href="https://docs.aws.amazon.com/eks/latest/best-practices/cluster-upgrades.html#bluegreen" target="_blank" rel="noopener">EKS best practices guide</a> lists it as an alternative to in-place upgrades. The same guide notes that load balancers can't easily span multiple clusters. So the usual approach gives each cluster its own load balancer. In the <a href="https://aws.amazon.com/blogs/containers/blue-green-or-canary-amazon-eks-clusters-migration-for-stateless-argocd-workloads/" target="_blank" rel="noopener">EKS blue/green example on the AWS Containers blog</a>, each cluster creates its own Ingress, ExternalDNS writes Route 53 weighted records, traffic moves as you change the weights, and the old cluster is then kept for rollback or deleted. Nothing is handed over in that case. This post covers the case where a resource has to outlive the cluster, such as an ALB that must keep its DNS name or a resource that holds data. Then blue and green share one TargetGroup, and two things move to green: the ACK CRs that manage AWS resources such as the ALB and TargetGroup, and the LBC that attaches pods to that TargetGroup.</p>
 <p class="note"><b>Sources and versions.</b> Code links point to the versions the tests ran: elbv2-controller <a href="https://github.com/aws-controllers-k8s/elbv2-controller/tree/7bd6ec2" target="_blank" rel="noopener">v1.11.0 (7bd6ec2)</a> and sqs-controller <a href="https://github.com/aws-controllers-k8s/sqs-controller/tree/3a05c88" target="_blank" rel="noopener">v1.10.0 (3a05c88)</a>, both built on ACK runtime <a href="https://github.com/aws-controllers-k8s/runtime/tree/72e623a" target="_blank" rel="noopener">v0.68.0 (72e623a)</a>, and AWS Load Balancer Controller <a href="https://github.com/kubernetes-sigs/aws-load-balancer-controller/tree/a440fb6" target="_blank" rel="noopener">v3.7.0 (a440fb6)</a> (Helm chart 3.7.0). The IAM (AWS Identity and Access Management) Role examples use iam-controller <a href="https://github.com/aws-controllers-k8s/iam-controller/tree/3f6b1d3" target="_blank" rel="noopener">3f6b1d3</a>, also on runtime v0.68.0. Newer runtime commits on the main branch are not in any released controller yet; where they change something described here, the text says so. Statements marked "based on the code, not tested" come from reading that code.</p>
 </div></section>
 
@@ -341,7 +352,7 @@ spec:
 <tr><td><code>ignore-field-drift: spec.targets</code></td><td>Reads it, never changes it</td><td>Keeps applying them</td><td>Alpha feature gate, whole list only</td></tr>
 </tbody>
 </table></div>
-<p class="cap"><b>Table 2.</b> Ways to keep ACK out of the target list. I tested the ignore-field-drift row; the other two rows are based on the code, not tested</p>
+<p class="cap"><b>Table 3.</b> Ways to keep ACK out of the target list. I tested the ignore-field-drift row; the other two rows are based on the code, not tested</p>
 <p>The direction of each option matters. <code>read-only: "true"</code> makes the CR read-only for ACK: ACK stops writing to AWS for the whole resource. It does not stop anyone else from writing. ignore-field-drift is narrower. ACK stops writing one field and leaves it to whoever writes it, here LBC. It does not make the pod IPs read-only for LBC. It is the other way around: ACK lets go of the target list and LBC owns it.</p>
 <h3>How the annotation works in the code</h3>
 <ul>
@@ -437,7 +448,7 @@ featureGates:
 <tr><td>elbv2 Listener</td><td><code>spec.defaultActions</code></td><td>A deployment tool that changes forward weights. The elbv2 end-to-end tests cover this case (<a href="https://github.com/aws-controllers-k8s/elbv2-controller/blob/7bd6ec2/test/e2e/tests/test_listener.py#L107-L128" target="_blank" rel="noopener">test_listener.py</a>). The path covers the whole action list, target group references included</td></tr>
 </tbody>
 </table></div>
-<p class="cap"><b>Table 3.</b> Candidates for ignore-field-drift</p>
+<p class="cap"><b>Table 4.</b> Candidates for ignore-field-drift</p>
 <p>For an IAM Role CR, ACK removes what the spec does not list. A managed policy missing from <code>spec.policies</code> is detached with <code>DetachRolePolicy</code>, an inline policy missing from <code>spec.inlinePolicies</code> is deleted with <code>DeleteRolePolicy</code>, a missing tag is removed with <code>UntagRole</code>, and a trust policy that differs from <code>assumeRolePolicyDocument</code> is replaced with <code>UpdateAssumeRolePolicy</code> (<a href="https://github.com/aws-controllers-k8s/iam-controller/blob/3f6b1d3/pkg/resource/role/sdk.go#L407-L434" target="_blank" rel="noopener">sdk.go</a>, <a href="https://github.com/aws-controllers-k8s/iam-controller/blob/3f6b1d3/pkg/resource/role/hooks.go#L84-L123" target="_blank" rel="noopener">managed policies</a>, <a href="https://github.com/aws-controllers-k8s/iam-controller/blob/3f6b1d3/pkg/resource/role/hooks.go#L197-L248" target="_blank" rel="noopener">inline policies</a>, <a href="https://github.com/aws-controllers-k8s/iam-controller/blob/3f6b1d3/pkg/resource/role/hooks.go#L351-L366" target="_blank" rel="noopener">trust policy</a>, <a href="https://github.com/aws-controllers-k8s/iam-controller/blob/3f6b1d3/pkg/resource/role/hooks.go#L399-L440" target="_blank" rel="noopener">tags</a>). If another tool keeps adding to one of these, ignore that path.</p>
 <p>Two cases do not need it.</p>
 <ul>
@@ -469,7 +480,7 @@ featureGates:
 <tr><td>read-only on a CR ACK already manages</td><td>Kept</td><td>Unchanged</td><td>As declared</td><td>None. Deleting the CR does not delete the AWS resource</td><td><code>ReadOnlyResourceNotFound</code></td></tr>
 </tbody>
 </table></div>
-<p class="cap"><b>Table 4.</b> Outcome of each combination. I tested the first three rows; the last row is based on the code, not tested (<a href="https://github.com/aws-controllers-k8s/runtime/blob/72e623a/pkg/runtime/reconciler.go#L644-L696" target="_blank" rel="noopener">Sync</a>, <a href="https://github.com/aws-controllers-k8s/runtime/blob/72e623a/pkg/runtime/reconciler.go#L520-L543" target="_blank" rel="noopener">delete path</a>)</p>
+<p class="cap"><b>Table 5.</b> Outcome of each combination. I tested the first three rows; the last row is based on the code, not tested (<a href="https://github.com/aws-controllers-k8s/runtime/blob/72e623a/pkg/runtime/reconciler.go#L644-L696" target="_blank" rel="noopener">Sync</a>, <a href="https://github.com/aws-controllers-k8s/runtime/blob/72e623a/pkg/runtime/reconciler.go#L520-L543" target="_blank" rel="noopener">delete path</a>)</p>
 <p>In v0.68.0, the not-found cases return the error without patching the CR status, so the CR can keep conditions from an earlier reconcile. Newer runtime commits add a Recoverable condition that names the error. Neither is in a released controller yet.</p>
 <h3>adopt-or-create with read-only needs adoption-fields for some resources</h3>
 <p>The adoption path fills the lookup fields from <code>services.k8s.aws/adoption-fields</code>. With <code>adopt-or-create</code> and no such annotation, ACK keeps the declared spec and looks the resource up with it (<a href="https://github.com/aws-controllers-k8s/runtime/blob/72e623a/pkg/runtime/reconciler.go#L470-L509" target="_blank" rel="noopener">handlePopulation</a>). That works when the spec holds the lookup key. A TargetGroup is found by <code>spec.name</code> (<a href="https://github.com/aws-controllers-k8s/elbv2-controller/blob/7bd6ec2/pkg/resource/target_group/sdk.go#L226-L231" target="_blank" rel="noopener">sdk.go</a>). An SQS (Amazon Simple Queue Service) queue is found only by <code>status.queueURL</code> (<a href="https://github.com/aws-controllers-k8s/sqs-controller/blob/3a05c88/pkg/resource/queue/sdk.go#L57-L71" target="_blank" rel="noopener">sdk.go</a>, <a href="https://github.com/aws-controllers-k8s/sqs-controller/blob/3a05c88/pkg/resource/queue/sdk.go#L213-L218" target="_blank" rel="noopener">sdk.go</a>). Without <code>adoption-fields: '{"queueURL": "..."}'</code> it reports not found and, with read-only, goes straight to <code>ReadOnlyResourceNotFound</code> (<a href="https://github.com/aws-controllers-k8s/sqs-controller/blob/3a05c88/pkg/resource/queue/resource.go#L99-L107" target="_blank" rel="noopener">resource.go</a>). My tests set <code>adoption-fields</code> and found the queue; the case without it is based on the code, not tested.</p>
@@ -500,7 +511,7 @@ featureGates:
 </div></section>
 
 <section class="sec" id="en-s7"><header class="sec-head"><p class="eyebrow">07</p><h2>Cases: migrating to ACK and blue/green cluster upgrades</h2></header><div class="prose">
-<p>I described what a blue/green cluster upgrade is earlier, in <a href="#en-s1">Split lifecycles give one TargetGroup two owners</a>. The ACK procedures below come from the code and from my tests, which checked each annotation on its own. I did not run tests of the full handover or the managed capability. I did test the LBC TGB order.</p>
+<p>I described what a blue/green cluster upgrade is earlier, in <a href="#en-s1">Split lifecycles give one TargetGroup two owners</a>. The blue/green handovers below are needed only for resources that have to outlive the cluster. If each cluster can have its own ALB and you move traffic with DNS, green creates its own resources and nothing is handed over. The ACK procedures below come from the code and from my tests, which checked each annotation on its own. I did not run tests of the full handover or the managed capability. I did test the LBC TGB order.</p>
 <h3>Moving a resource from another IaC (infrastructure as code) tool to ACK</h3>
 <ol>
 <li>Stop the old tool from managing the resource, without deleting it.</li>
@@ -519,7 +530,7 @@ featureGates:
 <p>Until step 5 you can roll back by reverting annotations. Between steps 3 and 4 nobody writes to AWS. A test of the full handover would measure how long that gap is; I did not run it.</p>
 <p>Why prepare green with read-only, and not with ignore-field-drift? Read-only keeps green from writing anything while blue still owns the resources. ignore-field-drift does something else: once green takes over, it keeps green from undoing fields that an outside actor owns, and it keeps green's read-only diff log free of those fields. It cannot replace read-only. A green CR with only ignore-field-drift would still write every other field, and blue and green would both write the settings. The older handover, retaining and deleting blue's CR and then creating green's CR with <code>adopt-or-create</code>, also works, but nothing manages the resource between the two steps and you cannot check green's diff in advance.</p>
 <h3 id="en-s7-lbc">Moving LBC TGBs that share one TargetGroup</h3>
-<p>In this approach the traffic switch happens at the targets inside the TargetGroup, and the ALB, Listener and TargetGroup do not change. With the default round robin <a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/application/edit-target-group-attributes.html#modify-routing-algorithm" target="_blank" rel="noopener">routing algorithm</a>, the ALB spreads requests evenly across healthy targets, so while the two clusters' pods overlap, both take traffic. Splitting with two TargetGroups and weights on a Listener rule is another option, but this test did not cover it.</p>
+<p>When the ALB has to stay, the traffic switch happens at the targets inside the TargetGroup, and the ALB, Listener and TargetGroup do not change. With the default round robin <a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/application/edit-target-group-attributes.html#modify-routing-algorithm" target="_blank" rel="noopener">routing algorithm</a>, the ALB spreads requests evenly across healthy targets, so while the two clusters' pods overlap, both take traffic. Splitting with two TargetGroups and weights on a Listener rule is another option, but this test did not cover it.</p>
 <ol>
 <li>Switch the blue TGB to <code>multiClusterTargetGroup: true</code> and check for leaked targets.</li>
 <li>Create the green TGB with <code>true</code> from the start.</li>
@@ -555,7 +566,8 @@ featureGates:
 <ol class="qa">
 <li><b>Is a TGB (TargetGroupBinding) a manual way to attach a Service?</b> Only preparing the ALB and TargetGroup and declaring the binding are manual. LBC registers and deregisters pod IPs automatically. See <a href="#en-s1">Split lifecycles</a>.</li>
 <li><b>Why not let LBC create the TargetGroup itself through an Ingress?</b> The Listener belongs to the platform team, so a TargetGroup that LBC creates on its own is not on that Listener. Attaching several TargetGroups still leaves two owners on each TargetGroup. See <a href="#en-s1">Split lifecycles</a>.</li>
-<li><b>Is the TargetGroup shared to avoid downtime?</b> There are two reasons. ACK and LBC share it to split roles, and blue and green share it for a cutover without downtime. See <a href="#en-s1">Split lifecycles</a>.</li>
+<li><b>Is the TargetGroup shared to avoid downtime?</b> There are two reasons. ACK and LBC share it to split roles, and blue and green share it when the ALB has to outlive the cluster. See <a href="#en-s1">Split lifecycles</a>.</li>
+<li><b>Do I have to share the ALB for a blue/green cluster upgrade?</b> No. Usually each cluster has its own ALB, traffic moves with Route 53 weighted records, and the old cluster is deleted. Share the ALB and hand resources over only when they have to outlive the cluster, such as an ALB that must keep its DNS name or a resource that holds data. See <a href="#en-s1">Split lifecycles</a>.</li>
 </ol>
 <h3>ACK and LBC</h3>
 <ol class="qa" start="4">
@@ -586,7 +598,7 @@ featureGates:
 <li>The LBC forced pass 30 to 45 minutes after a restart, and the 10-hour <code>--sync-period</code> window. The test where ACK and LBC share one TargetGroup watched for 604 seconds only.</li>
 <li>Target leaks when a TGB switches from <code>false</code> to <code>true</code> while some registered IPs are not current endpoints.</li>
 <li>An SQS queue CR without <code>adoption-fields</code>.</li>
-<li>The candidates in Table 3 (Nodegroup, IAM Role, SecurityGroup, Listener).</li>
+<li>The candidates in Table 4 (Nodegroup, IAM Role, SecurityGroup, Listener).</li>
 <li>NLB (Network Load Balancer) TargetGroups, instance target type, and TGBs across accounts.</li>
 </ul>
 </div></section>
@@ -606,7 +618,7 @@ featureGates:
 <tr><td>Terraform</td><td>1.15.8, AWS provider 6.74.0</td></tr>
 </tbody>
 </table></div>
-<p class="cap"><b>Table 5.</b> Versions recorded at setup, the same on both clusters</p>
+<p class="cap"><b>Table 6.</b> Versions recorded at setup, the same on both clusters</p>
 </div></section>
 
 <section class="sec" id="en-refs"><header class="sec-head"><h2>References</h2></header><div class="prose">
@@ -632,6 +644,17 @@ featureGates:
 
 <section class="sec" id="ko-intro"><header class="sec-head"><h2>이 글을 쓰게 된 이유</h2></header><div class="prose">
 <p>EKS를 여러 팀이 함께 쓰다 보면 로드 밸런서를 나눠 관리하는 경우가 많습니다. 플랫폼 팀은 ALB(Application Load Balancer)와 Listener, TargetGroup을 ACK(AWS Controllers for Kubernetes)로 만들어 Git에 두고, 앱 팀은 각 클러스터의 LBC(AWS Load Balancer Controller)로 그 TargetGroup에 pod를 붙이는 식인데요. 이렇게 라이프사이클을 나누면 TargetGroup 하나를 두 컨트롤러가 각자 reconcile하게 되고, ACK가 LBC가 등록한 pod IP를 지워 버리는 일이 생깁니다.</p>
+<p>리소스 하나를 여러 도구가 나눠 관리하는 일은 IaC(infrastructure as code)에서 흔합니다. Terraform이라면 다른 도구가 바꾸는 속성은 <a href="https://developer.hashicorp.com/terraform/language/meta-arguments/lifecycle#ignore_changes" target="_blank" rel="noopener"><code>lifecycle { ignore_changes }</code></a>로 plan에서 빼고, 이미 있는 리소스는 <a href="https://developer.hashicorp.com/terraform/language/import" target="_blank" rel="noopener"><code>import</code></a>로 넘겨받고, 바꾸면 안 되는 리소스는 <a href="https://developer.hashicorp.com/terraform/language/data-sources" target="_blank" rel="noopener"><code>data</code> 소스</a>로 읽기만 하죠. ACK에도 같은 일을 하는 annotation이 있습니다. 이 글은 ALB TargetGroup과 LBC를 예로 들지만, 같은 annotation은 다른 리소스에도 쓸 수 있습니다.</p>
+<div class="scroll"><table>
+<thead><tr><th>ACK annotation</th><th>Terraform에서 비슷한 것</th><th>하는 일</th></tr></thead>
+<tbody>
+<tr><td><code>services.k8s.aws/ignore-field-drift</code></td><td><code>lifecycle { ignore_changes }</code></td><td>정한 필드는 다른 도구가 바꿔도 되돌리지 않음</td></tr>
+<tr><td><code>services.k8s.aws/adoption-policy: adopt</code></td><td><code>import</code></td><td>이미 있는 리소스를 넘겨받고 spec을 AWS 값으로 채움</td></tr>
+<tr><td><code>services.k8s.aws/adoption-policy: adopt-or-create</code></td><td>딱 맞는 것 없음</td><td>있으면 넘겨받고 없으면 만들며, 선언한 spec을 그대로 둠</td></tr>
+<tr><td><code>services.k8s.aws/read-only: "true"</code></td><td><code>data</code> 소스</td><td>읽기만 하고 AWS에 쓰지 않음</td></tr>
+</tbody>
+</table></div>
+<p class="cap"><b>표 1.</b> ACK annotation과 비슷한 Terraform 기능. 하는 일은 비슷하지만 안에서 동작하는 방식은 다릅니다.</p>
 <p>ACK runtime에는 이 문제를 겨냥한 <code>services.k8s.aws/ignore-field-drift</code> annotation이 있습니다. 리소스 하나 안에서 필드 단위로 주인을 나누는 기능인데, 아직 Alpha feature gate이고 동작을 자세히 설명한 문서는 많지 않거든요. 블루그린 클러스터 업그레이드(지금 클러스터 옆에 새 클러스터를 만들어 옮기는 방식)를 할 때 함께 쓰게 되는 read-only, adopt, adopt-or-create도 조합에 따라 결과가 꽤 달라집니다. 그래서 코드를 읽고, EKS 클러스터 두 개로 직접 테스트해 봤습니다. 확인한 질문은 세 가지입니다.</p>
 <ul>
 <li>ACK는 왜 LBC가 등록한 pod IP를 지우고, ignore-field-drift를 달면 정말 멈추는가</li>
@@ -657,7 +680,7 @@ featureGates:
 <tr><td>TargetGroupBinding(TGB)</td><td>TGB보다 먼저 다른 주체가 만듦</td><td>그 TargetGroup의 target 목록만 Service 뒤의 pod에 맞춤</td></tr>
 </tbody>
 </table></div>
-<p class="cap"><b>표 1.</b> LBC 모드. LBC는 Ingress와 Service를 처리할 때도 내부적으로 TGB를 씁니다(<a href="https://github.com/kubernetes-sigs/aws-load-balancer-controller/blob/a440fb6/docs/guide/targetgroupbinding/targetgroupbinding.md?plain=1#L1-L18" target="_blank" rel="noopener">TargetGroupBinding 문서</a>).</p>
+<p class="cap"><b>표 2.</b> LBC 모드. LBC는 Ingress와 Service를 처리할 때도 내부적으로 TGB를 씁니다(<a href="https://github.com/kubernetes-sigs/aws-load-balancer-controller/blob/a440fb6/docs/guide/targetgroupbinding/targetgroupbinding.md?plain=1#L1-L18" target="_blank" rel="noopener">TargetGroupBinding 문서</a>).</p>
 <p>TGB는 Ingress나 Service 모드에서 ALB와 TargetGroup을 만드는 일을 뺀 것입니다. 손으로 해야 하는 일은 두 가지인데요, ALB와 TargetGroup을 준비하는 일과 <code>serviceRef</code>와 <code>targetGroupARN</code>으로 연결을 선언하는 일입니다. pod가 생기고 없어질 때 pod IP를 등록하고 해제하는 일은 그대로 자동으로 이뤄집니다. IP 모드에서 LBC는 Service endpoint와 등록된 target을 맞춰 보고, 빠진 것은 등록하고 남는 것은 해제합니다(<a href="https://github.com/kubernetes-sigs/aws-load-balancer-controller/blob/a440fb6/pkg/targetgroupbinding/resource_manager.go#L218-L257" target="_blank" rel="noopener">resource_manager.go</a>).</p>
 <p>그럼 LBC가 TargetGroup을 따로 만들게 하면 되지 않을까요? Listener는 플랫폼 팀 것이고, Listener의 forward action은 플랫폼 팀이 만든 TargetGroup을 가리킵니다. LBC가 혼자 만든 TargetGroup은 그 Listener에 붙지 않습니다. ALB에 TargetGroup을 여러 개 붙여도 마찬가지인데요, TargetGroup마다 설정의 주인(ACK)과 target 목록의 주인(LBC)이 따로 있는 건 그대로이기 때문입니다.</p>
 <p>그래서 ACK와 LBC가 같은 TargetGroup을 각자 reconcile하게 됩니다. 이 글의 나머지 부분에서는 둘이 각각 무엇을 쓰는지, 그리고 서로 방해하지 않게 하려면 어떻게 해야 하는지 살펴보겠습니다.</p>
@@ -665,7 +688,7 @@ featureGates:
 <li><b>역할을 나누려고 같이 쓰는 경우</b>: 설정은 한 팀이, target은 다른 팀이 맡기 때문에 ACK와 LBC가 TargetGroup 하나를 같이 씁니다. 클러스터가 하나여도 생깁니다.</li>
 <li><b>무중단 전환을 하려고 같이 쓰는 경우</b>: blue 클러스터와 green 클러스터의 LBC가 같은 TargetGroup에 pod를 등록합니다. 이렇게 하면 Listener를 바꾸지 않고 replica 수로 트래픽을 옮길 수 있습니다.</li>
 </ul></div>
-<p>이 글에서 블루그린 클러스터 업그레이드는 클러스터를 통째로 바꾸는 방법을 말합니다. 지금 트래픽을 받는 클러스터(blue) 옆에 새 클러스터(green)를 만들고, 워크로드와 트래픽을 green으로 옮긴 다음 blue를 지우는 방식인데요. Kubernetes 버전을 여러 단계 한 번에 올리거나 클러스터를 새 구성으로 다시 만들 때 쓰고, <a href="https://docs.aws.amazon.com/eks/latest/best-practices/cluster-upgrades.html#bluegreen" target="_blank" rel="noopener">EKS 모범 사례 가이드</a>에도 in-place 업그레이드의 대안으로 나와 있습니다. 같은 가이드는 단점으로 "로드 밸런서를 여러 클러스터에 걸쳐 쓰기 어렵다"고 적고 있습니다. blue와 green이 TargetGroup 하나를 같이 쓰는 이 글의 구성이 바로 그 부분을 다룹니다. 이때 green으로 옮겨야 하는 건 두 가지입니다. 하나는 ALB와 TargetGroup 같은 AWS 리소스를 관리하는 ACK CR이고, 다른 하나는 그 TargetGroup에 pod를 붙이는 LBC입니다.</p>
+<p>이 글에서 블루그린 클러스터 업그레이드는 클러스터를 통째로 바꾸는 방법을 말합니다. 지금 트래픽을 받는 클러스터(blue) 옆에 새 클러스터(green)를 만들고, 워크로드와 트래픽을 green으로 옮긴 다음 blue를 지우는 방식인데요. Kubernetes 버전을 여러 단계 한 번에 올리거나 클러스터를 새 구성으로 다시 만들 때 쓰고, <a href="https://docs.aws.amazon.com/eks/latest/best-practices/cluster-upgrades.html#bluegreen" target="_blank" rel="noopener">EKS 모범 사례 가이드</a>에도 in-place 업그레이드의 대안으로 나와 있습니다. 같은 가이드는 단점으로 "로드 밸런서를 여러 클러스터에 걸쳐 쓰기 어렵다"고 적고 있습니다. 그래서 보통은 클러스터마다 로드 밸런서를 따로 둡니다. <a href="https://aws.amazon.com/blogs/containers/blue-green-or-canary-amazon-eks-clusters-migration-for-stateless-argocd-workloads/" target="_blank" rel="noopener">AWS Containers 블로그의 EKS 블루그린 예제</a>에서는 클러스터마다 자기 Ingress를 만들고, ExternalDNS가 Route 53 weighted 레코드를 쓰고, weight를 바꿔 트래픽을 옮긴 다음 옛 클러스터는 롤백용으로 남겨 두거나 지웁니다. 이 경우에는 넘겨받을 것이 없습니다. 이 글은 리소스가 클러스터보다 오래 살아야 하는 경우를 다룹니다. DNS 이름을 그대로 유지해야 하는 ALB나 데이터를 담고 있는 리소스가 그렇습니다. 그때 blue와 green이 TargetGroup 하나를 같이 쓰게 되고, green으로 옮겨야 하는 건 두 가지입니다. 하나는 ALB와 TargetGroup 같은 AWS 리소스를 관리하는 ACK CR이고, 다른 하나는 그 TargetGroup에 pod를 붙이는 LBC입니다.</p>
 <p class="note"><b>출처와 버전.</b> 코드 링크는 테스트에서 쓴 버전을 가리킵니다. elbv2-controller <a href="https://github.com/aws-controllers-k8s/elbv2-controller/tree/7bd6ec2" target="_blank" rel="noopener">v1.11.0(7bd6ec2)</a>와 sqs-controller <a href="https://github.com/aws-controllers-k8s/sqs-controller/tree/3a05c88" target="_blank" rel="noopener">v1.10.0(3a05c88)</a>이고, 둘 다 ACK runtime <a href="https://github.com/aws-controllers-k8s/runtime/tree/72e623a" target="_blank" rel="noopener">v0.68.0(72e623a)</a>으로 빌드됐습니다. AWS Load Balancer Controller는 <a href="https://github.com/kubernetes-sigs/aws-load-balancer-controller/tree/a440fb6" target="_blank" rel="noopener">v3.7.0(a440fb6)</a>(Helm chart 3.7.0)입니다. IAM(AWS Identity and Access Management) Role 예시는 iam-controller <a href="https://github.com/aws-controllers-k8s/iam-controller/tree/3f6b1d3" target="_blank" rel="noopener">3f6b1d3</a>을 봤고, 이것도 runtime v0.68.0을 씁니다. main 브랜치의 더 새로운 runtime 커밋은 아직 릴리스된 컨트롤러에 들어가 있지 않습니다. 그 커밋이 여기서 설명하는 동작을 바꾸는 곳은 본문에 따로 적어 두었구요, "코드 기준, 미검증"이라고 적은 내용은 이 코드를 읽고 쓴 것입니다.</p>
 </div></section>
 
@@ -719,7 +742,7 @@ spec:
 <tr><td><code>ignore-field-drift: spec.targets</code></td><td>읽기만 하고 바꾸지 않음</td><td>계속 반영함</td><td>Alpha feature gate, 목록 전체 단위</td></tr>
 </tbody>
 </table></div>
-<p class="cap"><b>표 2.</b> ACK가 target 목록을 건드리지 않게 하는 방법. ignore-field-drift 행은 직접 테스트로 확인했고, 나머지 두 행은 코드 기준, 미검증입니다</p>
+<p class="cap"><b>표 3.</b> ACK가 target 목록을 건드리지 않게 하는 방법. ignore-field-drift 행은 직접 테스트로 확인했고, 나머지 두 행은 코드 기준, 미검증입니다</p>
 <p>방법마다 방향이 다릅니다. <code>read-only: "true"</code>는 ACK 입장에서 CR을 읽기 전용으로 만듭니다. ACK가 리소스 전체에 대해 AWS에 쓰기를 멈추는 것이고, 다른 주체가 쓰는 것까지 막지는 않습니다. ignore-field-drift는 범위가 더 좁습니다. ACK가 필드 하나에서 손을 떼고, 그 필드를 쓰는 주체(여기서는 LBC)에게 맡기는 방식입니다. 그러니까 LBC 입장에서 pod IP가 읽기 전용이 되는 것은 아닙니다. 반대로 ACK가 target 목록을 놓고 LBC가 맡게 됩니다.</p>
 <h3>코드에서 annotation이 동작하는 방식</h3>
 <ul>
@@ -815,7 +838,7 @@ featureGates:
 <tr><td>elbv2 Listener</td><td><code>spec.defaultActions</code></td><td>forward weight를 바꾸는 배포 도구. elbv2 e2e(end-to-end) 테스트가 이 경우를 다룹니다(<a href="https://github.com/aws-controllers-k8s/elbv2-controller/blob/7bd6ec2/test/e2e/tests/test_listener.py#L107-L128" target="_blank" rel="noopener">test_listener.py</a>). 경로가 action 목록 전체를 덮으니 target group 참조도 함께 무시됩니다</td></tr>
 </tbody>
 </table></div>
-<p class="cap"><b>표 3.</b> ignore-field-drift 후보</p>
+<p class="cap"><b>표 4.</b> ignore-field-drift 후보</p>
 <p>IAM Role CR에서 ACK는 spec에 없는 것을 지웁니다. <code>spec.policies</code>에 없는 관리형 policy는 <code>DetachRolePolicy</code>로 떼고, <code>spec.inlinePolicies</code>에 없는 inline policy는 <code>DeleteRolePolicy</code>로 지우고, 없는 태그는 <code>UntagRole</code>로 지웁니다. trust policy가 <code>assumeRolePolicyDocument</code>와 다르면 <code>UpdateAssumeRolePolicy</code>로 바꿉니다(<a href="https://github.com/aws-controllers-k8s/iam-controller/blob/3f6b1d3/pkg/resource/role/sdk.go#L407-L434" target="_blank" rel="noopener">sdk.go</a>, <a href="https://github.com/aws-controllers-k8s/iam-controller/blob/3f6b1d3/pkg/resource/role/hooks.go#L84-L123" target="_blank" rel="noopener">관리형 policy</a>, <a href="https://github.com/aws-controllers-k8s/iam-controller/blob/3f6b1d3/pkg/resource/role/hooks.go#L197-L248" target="_blank" rel="noopener">inline policy</a>, <a href="https://github.com/aws-controllers-k8s/iam-controller/blob/3f6b1d3/pkg/resource/role/hooks.go#L351-L366" target="_blank" rel="noopener">trust policy</a>, <a href="https://github.com/aws-controllers-k8s/iam-controller/blob/3f6b1d3/pkg/resource/role/hooks.go#L399-L440" target="_blank" rel="noopener">태그</a>). 다른 도구가 이 중 하나에 계속 무언가를 붙인다면 그 경로를 무시하면 됩니다.</p>
 <p>필요 없는 경우도 두 가지 있습니다.</p>
 <ul>
@@ -847,7 +870,7 @@ featureGates:
 <tr><td>이미 관리 중인 CR에 read-only</td><td>유지</td><td>그대로</td><td>선언한 값 그대로</td><td>없음. CR을 지워도 AWS 리소스는 지우지 않음</td><td><code>ReadOnlyResourceNotFound</code></td></tr>
 </tbody>
 </table></div>
-<p class="cap"><b>표 4.</b> 조합별 결과. 첫 세 행은 직접 테스트로 확인했고, 마지막 행은 코드 기준, 미검증입니다(<a href="https://github.com/aws-controllers-k8s/runtime/blob/72e623a/pkg/runtime/reconciler.go#L644-L696" target="_blank" rel="noopener">Sync</a>, <a href="https://github.com/aws-controllers-k8s/runtime/blob/72e623a/pkg/runtime/reconciler.go#L520-L543" target="_blank" rel="noopener">삭제 경로</a>)</p>
+<p class="cap"><b>표 5.</b> 조합별 결과. 첫 세 행은 직접 테스트로 확인했고, 마지막 행은 코드 기준, 미검증입니다(<a href="https://github.com/aws-controllers-k8s/runtime/blob/72e623a/pkg/runtime/reconciler.go#L644-L696" target="_blank" rel="noopener">Sync</a>, <a href="https://github.com/aws-controllers-k8s/runtime/blob/72e623a/pkg/runtime/reconciler.go#L520-L543" target="_blank" rel="noopener">삭제 경로</a>)</p>
 <p>v0.68.0에서는 AWS에 리소스가 없을 때 CR status를 고치지 않고 오류만 돌려줍니다. 그래서 CR에 이전 reconcile의 조건이 남아 있을 수 있습니다. 더 새로운 runtime 커밋은 오류 이름을 담은 Recoverable 조건을 다는데, 이 커밋은 아직 릴리스된 컨트롤러에 없습니다.</p>
 <h3>리소스에 따라 adopt-or-create + read-only에 adoption-fields가 필요합니다</h3>
 <p>adoption 경로는 <code>services.k8s.aws/adoption-fields</code>에서 조회용 필드를 채웁니다. <code>adopt-or-create</code>인데 이 annotation이 없으면 ACK는 선언한 spec을 그대로 두고 그 spec으로 리소스를 찾습니다(<a href="https://github.com/aws-controllers-k8s/runtime/blob/72e623a/pkg/runtime/reconciler.go#L470-L509" target="_blank" rel="noopener">handlePopulation</a>). spec에 조회 키가 있으면 이것으로 충분합니다. TargetGroup은 <code>spec.name</code>으로 찾습니다(<a href="https://github.com/aws-controllers-k8s/elbv2-controller/blob/7bd6ec2/pkg/resource/target_group/sdk.go#L226-L231" target="_blank" rel="noopener">sdk.go</a>). 그런데 SQS(Amazon Simple Queue Service) queue는 <code>status.queueURL</code>로만 찾습니다(<a href="https://github.com/aws-controllers-k8s/sqs-controller/blob/3a05c88/pkg/resource/queue/sdk.go#L57-L71" target="_blank" rel="noopener">sdk.go</a>, <a href="https://github.com/aws-controllers-k8s/sqs-controller/blob/3a05c88/pkg/resource/queue/sdk.go#L213-L218" target="_blank" rel="noopener">sdk.go</a>). 그래서 <code>adoption-fields: '{"queueURL": "..."}'</code>가 없으면 리소스를 못 찾고, read-only면 바로 <code>ReadOnlyResourceNotFound</code>가 됩니다(<a href="https://github.com/aws-controllers-k8s/sqs-controller/blob/3a05c88/pkg/resource/queue/resource.go#L99-L107" target="_blank" rel="noopener">resource.go</a>). 직접 테스트에서는 <code>adoption-fields</code>를 달아서 queue를 찾았고, 이 annotation이 없는 경우는 코드 기준, 미검증입니다.</p>
@@ -878,7 +901,7 @@ featureGates:
 </div></section>
 
 <section class="sec" id="ko-s7"><header class="sec-head"><p class="eyebrow">07</p><h2>사례: ACK로 옮기기와 블루그린 클러스터 업그레이드</h2></header><div class="prose">
-<p>블루그린 클러스터 업그레이드가 무엇인지는 앞서 <a href="#ko-s1">라이프사이클을 나누면 TargetGroup 하나에 주인이 둘이 됩니다</a>에서 설명했습니다. 아래 ACK 절차는 코드와, annotation을 하나씩 확인한 직접 테스트를 바탕으로 정리했습니다. 넘겨받기 전체 절차와 managed capability는 테스트를 돌리지 않았구요, LBC TGB 순서는 직접 테스트로 확인했습니다.</p>
+<p>블루그린 클러스터 업그레이드가 무엇인지는 앞서 <a href="#ko-s1">라이프사이클을 나누면 TargetGroup 하나에 주인이 둘이 됩니다</a>에서 설명했습니다. 아래의 블루그린 넘겨받기는 클러스터보다 오래 살아야 하는 리소스에만 필요합니다. 클러스터마다 ALB를 따로 두고 DNS로 트래픽을 옮길 수 있다면, green이 자기 리소스를 새로 만들기 때문에 넘겨받을 것이 없습니다. 아래 ACK 절차는 코드와, annotation을 하나씩 확인한 직접 테스트를 바탕으로 정리했습니다. 넘겨받기 전체 절차와 managed capability는 테스트를 돌리지 않았구요, LBC TGB 순서는 직접 테스트로 확인했습니다.</p>
 <h3>다른 IaC(infrastructure as code) 도구에서 ACK로 리소스 옮기기</h3>
 <ol>
 <li>기존 도구가 리소스를 지우지 않고 관리만 멈추게 합니다.</li>
@@ -897,7 +920,7 @@ featureGates:
 <p>5단계 전까지는 annotation만 되돌리면 롤백됩니다. 3단계와 4단계 사이에는 아무도 AWS에 쓰지 않습니다. 이 공백이 얼마나 되는지는 넘겨받는 전체 절차를 테스트해서 잴 생각이었는데, 이 테스트는 돌리지 않았습니다.</p>
 <p>그럼 green을 ignore-field-drift가 아니라 read-only로 준비하는 이유는 무엇일까요? read-only는 blue가 아직 리소스를 맡는 동안 green이 아무것도 쓰지 않게 합니다. ignore-field-drift는 다른 일을 하는데요, green이 넘겨받은 뒤에 외부 주체가 맡는 필드를 green이 되돌리지 않게 하고, green의 read-only diff 로그에서 그 필드를 뺍니다. 그래서 read-only를 대신하지는 못합니다. ignore-field-drift만 단 green CR은 나머지 필드를 모두 쓰니까, blue와 green이 둘 다 설정을 쓰게 됩니다. blue CR을 retain으로 지우고 green CR을 <code>adopt-or-create</code>로 만드는 예전 방식도 동작은 합니다. 다만 두 단계 사이에는 리소스를 관리하는 주체가 없고, green의 diff를 미리 확인할 수 없습니다.</p>
 <h3 id="ko-s7-lbc">TargetGroup 하나를 같이 쓰는 LBC TGB 옮기기</h3>
-<p>이 방식에서는 트래픽 전환이 TargetGroup 안의 target에서 일어나고, ALB와 Listener, TargetGroup은 바뀌지 않습니다. ALB는 기본 <a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/application/edit-target-group-attributes.html#modify-routing-algorithm" target="_blank" rel="noopener">라우팅 알고리즘</a>인 round robin에서 healthy target에 요청을 고르게 나누기 때문에 두 클러스터의 pod가 겹치는 동안에는 함께 트래픽을 받습니다. TargetGroup을 두 개 두고 Listener 규칙의 weight로 나누는 방법도 있지만, 이번 테스트에서는 다루지 않았습니다.</p>
+<p>ALB를 유지해야 할 때는 트래픽 전환이 TargetGroup 안의 target에서 일어나고, ALB와 Listener, TargetGroup은 바뀌지 않습니다. ALB는 기본 <a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/application/edit-target-group-attributes.html#modify-routing-algorithm" target="_blank" rel="noopener">라우팅 알고리즘</a>인 round robin에서 healthy target에 요청을 고르게 나누기 때문에 두 클러스터의 pod가 겹치는 동안에는 함께 트래픽을 받습니다. TargetGroup을 두 개 두고 Listener 규칙의 weight로 나누는 방법도 있지만, 이번 테스트에서는 다루지 않았습니다.</p>
 <ol>
 <li>blue TGB를 <code>multiClusterTargetGroup: true</code>로 바꾸고 남은 target(leaked target)이 있는지 확인합니다.</li>
 <li>green TGB는 처음부터 <code>true</code>로 만듭니다.</li>
@@ -933,7 +956,8 @@ featureGates:
 <ol class="qa">
 <li><b>TGB(TargetGroupBinding)는 손으로 Service를 붙이는 방식인가요?</b> ALB와 TargetGroup을 준비하고 연결을 선언하는 것만 손으로 합니다. pod IP 등록과 해제는 LBC가 자동으로 합니다(<a href="#ko-s1">라이프사이클 나누기</a> 참고).</li>
 <li><b>LBC가 Ingress로 TargetGroup을 직접 만들게 하면 안 되나요?</b> Listener가 플랫폼 팀 것이라, LBC가 따로 만든 TargetGroup은 그 Listener에 붙지 않습니다. TargetGroup을 여러 개 붙여도 TargetGroup마다 주인이 둘인 건 그대로입니다(<a href="#ko-s1">라이프사이클 나누기</a> 참고).</li>
-<li><b>TargetGroup을 같이 쓰는 건 무중단 전환 때문인가요?</b> 이유는 두 가지입니다. ACK와 LBC는 역할을 나누려고 같이 쓰고, blue와 green은 무중단 전환을 하려고 같이 씁니다(<a href="#ko-s1">라이프사이클 나누기</a> 참고).</li>
+<li><b>TargetGroup을 같이 쓰는 건 무중단 전환 때문인가요?</b> 이유는 두 가지입니다. ACK와 LBC는 역할을 나누려고 같이 쓰고, blue와 green은 ALB가 클러스터보다 오래 살아야 할 때 같이 씁니다(<a href="#ko-s1">라이프사이클 나누기</a> 참고).</li>
+<li><b>블루그린 클러스터 업그레이드를 하려면 ALB를 꼭 같이 써야 하나요?</b> 아닙니다. 보통은 클러스터마다 ALB를 따로 두고, Route 53 weighted 레코드로 트래픽을 옮긴 뒤 옛 클러스터를 지웁니다. ALB를 같이 쓰고 리소스를 넘겨받는 건 DNS 이름을 유지해야 하는 ALB나 데이터를 담은 리소스처럼 클러스터보다 오래 살아야 할 때뿐입니다(<a href="#ko-s1">라이프사이클 나누기</a> 참고).</li>
 </ol>
 <h3>ACK와 LBC</h3>
 <ol class="qa" start="4">
@@ -964,7 +988,7 @@ featureGates:
 <li>LBC 재시작 30~45분 뒤의 강제 처리와 10시간 <code>--sync-period</code> 범위. ACK와 LBC가 TargetGroup 하나를 같이 쓰게 한 테스트는 604초만 지켜봤습니다.</li>
 <li>등록된 IP 중 일부가 현재 endpoint가 아닐 때 TGB를 <code>false</code>에서 <code>true</code>로 바꾸면 target이 남는지.</li>
 <li><code>adoption-fields</code> 없는 SQS queue CR.</li>
-<li>표 3의 후보(Nodegroup, IAM Role, SecurityGroup, Listener).</li>
+<li>표 4의 후보(Nodegroup, IAM Role, SecurityGroup, Listener).</li>
 <li>NLB(Network Load Balancer) TargetGroup, instance target type, 계정을 넘는 TGB.</li>
 </ul>
 </div></section>
@@ -984,7 +1008,7 @@ featureGates:
 <tr><td>Terraform</td><td>1.15.8, AWS provider 6.74.0</td></tr>
 </tbody>
 </table></div>
-<p class="cap"><b>표 5.</b> 설치할 때 기록한 버전. 두 클러스터가 같습니다</p>
+<p class="cap"><b>표 6.</b> 설치할 때 기록한 버전. 두 클러스터가 같습니다</p>
 </div></section>
 
 <section class="sec" id="ko-refs"><header class="sec-head"><h2>참고 자료</h2></header><div class="prose">
