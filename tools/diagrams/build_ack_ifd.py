@@ -25,12 +25,14 @@ REPORT = REPO / "assets/reports/ack-ignore-field-drift.html"
 FRAGS = Path(__file__).resolve().parent / "out" / "ack-ignore-field-drift"  # build fragments, not published
 
 POD, ALB = "k8s-pod.svg", "Res_Elastic-Load-Balancing_Application-Load-Balancer_48.svg"
-CREDIT = ("Icons: AWS Architecture Icons; Kubernetes icons, CC BY 4.0", "아이콘: AWS Architecture Icons, Kubernetes 아이콘(CC BY 4.0)")
+ACKL = "ack-logo.svg"  # ACK project logo (aws-controllers-k8s/community docs/static/safari-pinned-tab.svg)
+CREDIT = ("Icons: AWS Architecture Icons; Kubernetes icons, CC BY 4.0; ACK project logo",
+          "아이콘: AWS Architecture Icons, Kubernetes 아이콘(CC BY 4.0), ACK 프로젝트 로고")
 
 
 def credit_narrow(y):
     return (t(180, y, "Icons: AWS Architecture Icons;", "아이콘: AWS Architecture Icons,", 12, 400, "muted", "middle")
-            + t(180, y + 16, "Kubernetes icons, CC BY 4.0", "Kubernetes 아이콘(CC BY 4.0)", 12, 400, "muted", "middle"))
+            + t(180, y + 16, "Kubernetes icons, CC BY 4.0; ACK project logo", "Kubernetes 아이콘(CC BY 4.0), ACK 프로젝트 로고", 12, 400, "muted", "middle"))
 
 
 def card(x, y, w, h, rows, cls="card"):
@@ -77,7 +79,7 @@ def f1_targets(x, y, w):
 
 def fig1_wide():
     xs, ws, y = (12, 188, 384, 600), (140, 160, 180, 208), 74
-    s = rect(12, 12, 552, 50, "card2", 8) + t(26, 32, *F1_PLAT[0], 14, 700) + t(26, 51, *F1_PLAT[1], 12, 400, "muted")
+    s = rect(12, 12, 552, 50, "card2", 8) + icon(ACKL, 526, 22, 30) + t(26, 32, *F1_PLAT[0], 14, 700) + t(26, 51, *F1_PLAT[1], 12, 400, "muted")
     s += rect(600, 12, 208, 50, "card2", 8) + t(614, 32, *F1_APP[0], 14, 700) + t(614, 51, *F1_APP[1], 12, 400, "muted")
     s += rect(xs[0], y, ws[0], 100, "card", 8) + icon(ALB, xs[0] + 12, y + 12, 34)
     s += kit.lines(xs[0] + 54, y + 28, F1_ALB, 18)
@@ -97,7 +99,7 @@ def fig1_wide():
 
 
 def fig1_narrow():
-    s = rect(8, 8, 344, 270, "card2", 10) + t(20, 30, *F1_PLAT[0], 14, 700) + t(20, 48, *F1_PLAT[1], 12, 400, "muted")
+    s = rect(8, 8, 344, 270, "card2", 10) + icon(ACKL, 318, 16, 26) + t(20, 30, *F1_PLAT[0], 14, 700) + t(20, 48, *F1_PLAT[1], 12, 400, "muted")
     s += rect(20, 60, 320, 56, "card", 8) + icon(ALB, 30, 71, 34) + kit.lines(74, 83, F1_ALB, 18)
     s += path("M180,116 L180,132", "route")
     s += rect(20, 134, 320, 56, "card", 8) + t(32, 157, *F1_LIS[0][:2], 14, 700)
@@ -167,7 +169,7 @@ def fig2_wide():
     # Step rows are centred at y 78, 146 and 214; each arrow runs at its row's centre.
     s = card(12, 94, 200, 104, F2_CR)
     s += kit.lines(12, 222, [(en, ko, 12, 400, "muted") for en, ko in F2_NOTE], 17)
-    s += rect(268, 12, 284, 250, "card2", 10) + t(282, 36, *F2_ACK, 14, 700)
+    s += rect(268, 12, 284, 250, "card2", 10) + icon(ACKL, 520, 18, 24) + t(282, 36, *F2_ACK, 14, 700)
     for i in range(3):
         s += f2_step(280, 50 + i * 68, 260, i)
     s += f2_tg(608, 40, 200, 214, 112, bracket=True)
@@ -187,7 +189,7 @@ def fig2_narrow():
     s = card(8, 8, 322, 150, F2_CR) + kit.line(20, 104, 318, 104)
     s += kit.lines(20, 126, [(en, ko, 12, 400, "muted") for en, ko in F2_NOTE], 17)
     s += path("M170,158 L170,180", "plain")                       # 2: declared spec -> ACK
-    s += rect(8, 182, 322, 236, "card2", 10) + t(20, 205, *F2_ACK, 14, 700)
+    s += rect(8, 182, 322, 236, "card2", 10) + icon(ACKL, 298, 188, 24) + t(20, 205, *F2_ACK, 14, 700)
     for i in range(3):
         s += f2_step(18, 218 + i * 64, 302, i)
     s += path("M170,402 L170,438", "deny", "stop")                # 3: deregister
@@ -221,6 +223,7 @@ def fig3_panel(x0, y0, w, after):
         ("platform team", "플랫폼 팀", 12, 400, "muted"),
         ("ignore: spec.targets", "ignore: spec.targets", 12, 700, "acc") if after else
         ("spec.targets: empty", "spec.targets: 비어 있음", 12, 700, "deny")])
+    s += icon(ACKL, ax + cw - 34, y0 + 52, 24)
     s += card(lx, y0 + 44, cw, 88, [
         ("LBC", "LBC", 14, 700, "ink"),
         ("TargetGroupBinding", "TargetGroupBinding", 12, 400, "muted"),
@@ -306,6 +309,8 @@ def fig4_panel(x0, y0, w, multi, shift=16):
         rows_b = [("LBC", "LBC", 14, 700, "ink"), ("TargetGroupBinding", "TargetGroupBinding", 12, 400, "muted"),
                   ("registers its pods", "자기 pod를 등록", 12, 400, "muted")]
     s += card(ax, y1 + 60, cw, 70, rows_a) + card(bx, y1 + 60, cw, 70, rows_b)
+    if not multi:
+        s += icon(ACKL, ax + cw - 34, y1 + 68, 24)
     s += rect(x0 + 16, y1 + 176, w - 32, 92, "card", 8) + icon(ALB, x0 + 24, y1 + 240, 22)
     s += t(x0 + 52, y1 + 256, "Target list of one TG", "TG 하나의 target 목록", 13, 700)
     zl, zr, zw = x0 + 24, x0 + 40 + cw, cw - 8
