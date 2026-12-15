@@ -1071,7 +1071,7 @@ spec:
 <h3>Gateway API의 Gateway는 "설정 + 배포"</h3>
 <p>Istio는 Kubernetes Gateway API를 지원하고, 앞으로 트래픽 관리의 기본 API로 삼겠다고 밝히고 있습니다. Istio 문서가 짚는 차이는 세 가지입니다<sup class="cite"><a href="#ko-ref-7">[7]</a></sup>.</p>
 <ol>
-<li>Istio <code>Gateway</code>는 미리 배포된 게이트웨이를 설정만 하지만, Gateway API <code>Gateway</code>는 게이트웨이를 설정하고 배포까지 합니다. <code>gatewayClassName: istio</code>인 Gateway를 만들면 Istio가 <code>&lt;Gateway 이름&gt;-&lt;GatewayClass 이름&gt;</code>라는 이름으로 Deployment와 Service를 자동으로 생성합니다.</li>
+<li>Istio <code>Gateway</code>는 미리 배포된 게이트웨이를 설정만 하지만, Gateway API <code>Gateway</code>는 게이트웨이를 설정하고 배포까지 합니다. <code>gatewayClassName: istio</code>인 Gateway를 만들면 Istio가 <code>&lt;Gateway 이름&gt;-&lt;GatewayClass 이름&gt;</code>이라는 이름으로 Deployment와 Service를 자동으로 생성합니다.</li>
 <li><code>VirtualService</code> 하나에 모든 프로토콜을 담던 것을 <code>HTTPRoute</code>, <code>TCPRoute</code>처럼 프로토콜별 리소스로 나눕니다.</li>
 <li>Gateway API가 Istio 기능을 100% 덮지는 않습니다.</li>
 </ol>
@@ -1130,7 +1130,7 @@ spec:
 <thead><tr><th>Istio</th><th>Gateway API / Envoy Gateway</th><th>메모</th></tr></thead>
 <tbody>
 <tr><td><code>Gateway</code> (포트, host, TLS)</td><td><code>Gateway</code>의 <code>listeners</code></td><td>Gateway API 쪽은 배포까지 함</td></tr>
-<tr><td><code>VirtualService</code> (경로, 헤더, 가중치)</td><td><code>HTTPRoute</code></td><td>가중치는 subset 대신 Service에 줌</td></tr>
+<tr><td><code>VirtualService</code> (경로, 헤더, 가중치)</td><td><code>HTTPRoute</code></td><td>가중치를 subset 대신 Service에 지정</td></tr>
 <tr><td><code>DestinationRule</code> subset</td><td>라벨이 다른 Service로 분리</td><td>Pod 라벨 카나리는 그대로 안 옮겨짐</td></tr>
 <tr><td><code>DestinationRule</code> 연결 풀, 이상 감지</td><td><code>BackendTrafficPolicy</code></td><td>Envoy Gateway 확장</td></tr>
 <tr><td><code>DestinationRule</code> TLS 설정</td><td><code>BackendTLSPolicy</code> + Gateway 클라이언트 인증서</td><td></td></tr>
