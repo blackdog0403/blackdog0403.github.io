@@ -137,7 +137,7 @@ def fig_arch():
     lg, h = legend(452, [("line", "ok", "request traffic", "요청 트래픽"), ("line", "route", "config and certificates", "설정·인증서"),
                          ("icon", POD, "Pod", "Pod")])
     return h, s + lg, ("Istio architecture: istiod is the control plane; Envoy sidecars and gateways form the data plane that every request passes through",
-                       "Istio 아키텍처: istiod가 컨트롤 플레인이고, 사이드카와 게이트웨이의 Envoy가 모든 요청이 지나는 데이터 플레인")
+                       "Istio 아키텍처: istiod가 컨트롤 플레인이고, 사이드카와 게이트웨이의 Envoy가 모든 요청이 지나는 데이터 플레인입니다")
 
 
 # ============================================================================ Figure: control plane / data plane flow
@@ -208,7 +208,7 @@ def fig2():
     s += chip(x + 14, y + 48, w - 28, "order-stable", "order-stable", "card2", 12.5)
     s += chip(x + 14, y + 82, w - 28, "order-canary", "order-canary", "card2", 12.5)
     s += lines(x + 14, y + 136, [("ROUND_ROBIN", "ROUND_ROBIN", 12.5, 600, "ink"), ("upstream TLS", "업스트림 TLS", 12, 400, "muted"),
-                                 ("connection pool,", "연결 풀,", 12, 400, "muted"), ("circuit breaking", "회로 차단", 12, 400, "muted")], 18)
+                                 ("connection pool,", "연결 풀,", 12, 400, "muted"), ("circuit breaking", "서킷 브레이킹", 12, 400, "muted")], 18)
     x = xs[3]
     for i, ip in enumerate(["10.0.1.11:8080", "10.0.1.12:8080", "10.0.2.31:8080"]):
         s += chip(x + 14, y + 48 + i * 34, w - 28, ip, ip, "card2", 12.5, 500)
@@ -222,9 +222,9 @@ def fig2():
     s += txt(70, 378, "SDS", "SDS", 13, 700) + txt(70, 396, "cert + private key", "인증서 + 개인키", 12, 400, "muted")
     s += path("M110,356 L110,334", "plain")
     s += txt(220, 380, "Listener TLS gets its certificate from SDS, without a restart.",
-             "Listener TLS의 인증서는 SDS로 받는다(재시작 없이 교체).", 12.5, 400, "muted", maxw=590)
+             "Listener TLS의 인증서는 SDS로 받음(재시작 없이 교체).", 12.5, 400, "muted", maxw=590)
     s += txt(220, 400, "RDS/CDS updates swap in without breaking in-flight requests.",
-             "RDS·CDS 갱신은 진행 중인 요청을 끊지 않고 교체된다.", 12.5, 400, "muted", maxw=590)
+             "RDS·CDS 갱신은 진행 중인 요청을 끊지 않고 교체됨.", 12.5, 400, "muted", maxw=590)
     lg, h = legend(436, [("line", "ok", "request path", "요청 경로"), ("line", "plain", "config / order", "설정·순서"),
                          ("icon", SEC, "Secret (cert, key)", "Secret(인증서, 키)")])
     return h, s + lg, ("Envoy configuration: listener, route, cluster and endpoints, each delivered by its own xDS API",
@@ -371,7 +371,7 @@ def fig6():
     """Identity issuance and the two mTLS segments."""
     s = head(16, 26, "How a sidecar gets its identity certificate", "사이드카가 신원 인증서를 받는 과정")
     s += rect(16, 42, 200, 112, "branch", 8) + txt(30, 68, "istiod CA", "istiod CA", 15, 700)
-    s += lines(30, 90, [("checks the CSR's", "CSR의 자격을", 12, 400, "muted"), ("credentials and signs it", "확인하고 서명", 12, 400, "muted")], 17)
+    s += lines(30, 90, [("checks the CSR's", "CSR의 자격 증명을", 12, 400, "muted"), ("credentials and signs it", "확인하고 서명", 12, 400, "muted")], 17)
     s += rect(318, 42, 486, 112, "ghost", 8) + txt(332, 62, "istio-proxy container", "istio-proxy 컨테이너", 12.5, 600, "muted")
     s += card(332, 72, 196, 70, ("Istio agent", "Istio agent"), [("makes key + CSR", "개인키 + CSR 생성"), ("rotates before expiry", "만료 전 자동 교체")])
     s += card(600, 72, 190, 70, ("Envoy", "Envoy"), [("uses the cert for mTLS", "mTLS에 인증서 사용")])
@@ -434,7 +434,7 @@ def fig7():
                          ("line", "ok", "traffic weight", "트래픽 가중치"), ("icon", DEP, "Deployment", "Deployment"),
                          ("icon", CRD, "Custom resource", "커스텀 리소스"), ("icon", SVC, "Service", "Service")])
     return h, s + lg, ("Istio Gateway only configures a pre-installed gateway; a Gateway API Gateway also deploys one",
-                       "Istio Gateway는 미리 설치된 게이트웨이를 설정만 하고, Gateway API Gateway는 배포까지 한다")
+                       "Istio Gateway는 미리 설치된 게이트웨이를 설정만 하고, Gateway API Gateway는 배포까지 합니다")
 
 
 # ============================================================================ Figure 8
@@ -470,7 +470,7 @@ def fig8():
                          ("icon", POD, "Pod", "Pod"), ("icon", EC2, "Amazon EC2", "Amazon EC2"), ("icon", ECS, "Amazon ECS", "Amazon ECS"),
                          ("icon", EKS, "Amazon EKS", "Amazon EKS")], CREDIT_ALL)
     return h, s + lg, ("Local rate limits keep a bucket per proxy; global rate limits share one counter in a rate limit service",
-                       "로컬 요청 제한은 프록시마다 버킷을 두고, 글로벌 요청 제한은 rate limit service의 카운터 하나를 나눠 쓴다")
+                       "로컬 요청 제한은 프록시마다 버킷을 두고, 글로벌 요청 제한은 rate limit service의 카운터 하나를 나눠 씁니다")
 
 
 # ============================================================================ Figure 9
@@ -514,7 +514,7 @@ def fig9():
                          ("icon", ELB, "Elastic Load Balancing", "Elastic Load Balancing"), ("icon", ACCT, "AWS account", "AWS 계정")],
                    ("Icons: AWS Architecture Icons", "아이콘: AWS Architecture Icons"))
     return h, s + lg, ("ELB for Envoy on EKS: Envoy Gateway stays in the cluster as the xDS control plane and AWS runs the Envoy fleet",
-                       "EKS와 ELB for Envoy: Envoy Gateway는 클러스터 안 xDS 컨트롤 플레인으로 남고 Envoy fleet은 AWS가 운영")
+                       "EKS와 ELB for Envoy: Envoy Gateway는 클러스터 안 xDS 컨트롤 플레인으로 남고 Envoy fleet은 AWS가 운영합니다")
 
 
 # ============================================================================ Figure 10
@@ -572,7 +572,7 @@ def fig_mesh():
     lg, h = legend(404, [("line", "ok", "request", "요청"), ("line", "route", "config and certificates", "설정·인증서"),
                          ("icon", POD, "Pod", "Pod")])
     return h, s + lg, ("A service mesh moves retries, TLS and metrics out of app code into proxies next to each app",
-                       "서비스 메시는 재시도, TLS, 메트릭 같은 기능을 앱 코드에서 꺼내 앱 옆의 프록시로 옮긴다")
+                       "서비스 메시는 재시도, TLS, 메트릭 같은 기능을 앱 코드에서 꺼내 앱 옆의 프록시로 옮깁니다")
 
 
 # ============================================================================ phone layouts (360 units wide)

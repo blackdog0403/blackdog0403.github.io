@@ -4,10 +4,10 @@
 <p class="thesis"><span class="l-ko">Amazon VPC CNI는 노드마다 미리 잡아 두는 IP의 양을 aws-node DaemonSet 하나의 환경 변수(WARM_IP_TARGET / MINIMUM_IP_TARGET)로 정해서, 클러스터의 모든 노드가 같은 값을 씁니다. Karpenter가 여러 인스턴스 크기를 섞어 띄우는 EKS 클러스터에서, 공개 이슈 <a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630" target="_blank" rel="noopener">#3630</a>에 소개된 <a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630#issuecomment-4461368990" target="_blank" rel="noopener">Kyverno 우회 방법</a>을 직접 테스트해 봤는데요, Kyverno가 aws-node Pod를 노드에 배치하는 순간 그 노드 크기에 맞는 값을 넣어 줬고, 작은 노드만 WARM 1 / MIN 3으로 낮추자 작은 노드 8대의 서브넷 IP가 64개에서 40개로 줄었습니다. 대신 일반 Pod를 한꺼번에 띄울 때는 시작이 늦어졌고, Kyverno가 응답하지 않을 때 failurePolicy가 Ignore이거나, 정책에 기본값이 없거나, 업그레이드 때 aws-node 매니페스트를 통째로 덮어쓰면 값이 빠졌습니다.</span><span class="l-en">Amazon VPC CNI sets how many IPs each node reserves with environment variables (WARM_IP_TARGET / MINIMUM_IP_TARGET) on the single aws-node DaemonSet, so every node in the cluster gets the same values. I tested the <a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630#issuecomment-4461368990" target="_blank" rel="noopener">Kyverno workaround</a> from public issue <a href="https://github.com/aws/amazon-vpc-cni-k8s/issues/3630" target="_blank" rel="noopener">#3630</a> on an EKS cluster where Karpenter mixes instance sizes. Kyverno set the values for each node's size when the aws-node Pod was bound to the node, and with only the small nodes lowered to WARM 1 / MIN 3, eight small nodes used 40 subnet IPs instead of 64. The cost was a slower start when many regular Pods start at once. The values were lost when Kyverno was unreachable with failurePolicy Ignore, when the policy had no default, and when an upgrade replaced the whole aws-node manifest.</span></p>
 <div class="tags"><span>#Amazon VPC CNI</span><span>#Kyverno</span><span>#Karpenter</span><span>#Amazon EKS</span><span>#Security groups for Pods</span></div>
 <ul class="facts">
-<li><span class="l-ko"><b>IP 절감</b>: 노드당 일반 Pod 3개일 때 작은 노드(m6i.large)의 값을 WARM 4 / MIN 6에서 WARM 1 / MIN 3으로 낮추자 노드가 잡는 IP가 7개에서 4개로, 작은 노드 8대의 서브넷 IP 합계가 64개에서 40개로 줄었습니다(테스트 2 · 작은 노드 IP 절감).</span><span class="l-en"><b>IP saving</b>: with 3 regular Pods per node, lowering the small nodes (m6i.large) from WARM 4 / MIN 6 to WARM 1 / MIN 3 cut each node's IPs from 7 to 4 and the subnet IPs of eight small nodes from 64 to 40 (Test 2 · IP saving on small nodes).</span></li>
-<li><span class="l-ko"><b>새 노드마다 맞는 값</b>: Karpenter가 새로 띄운 노드 약 20대가 모두 크기에 맞는 값을 받았습니다. 2대에서는 노드에 크기 label이 붙기 전에 aws-node가 먼저 배치되려 했는데, gate가 한 번 막아서 6초 뒤 label이 붙은 다음 맞는 값으로 배치됐습니다. 스크립트를 다시 돌렸을 때는 새 작은 노드 8대 중 1대가 거부 없이 기본값으로 떠서, gate가 값이 크기에 맞는지도 확인하게 바꿨습니다(테스트 1 · 크기별 값 주입).</span><span class="l-en"><b>Right values on every new node</b>: about 20 new Karpenter nodes all got the values for their size. On 2 of them aws-node was about to be placed before the node had its size label; the gate denied it once, and 6 seconds later, with the label in place, the Pod was placed with the right values. When I reran the scripts, 1 of 8 new small nodes got the defaults with no denial, so the gate now also checks that the values match the size (Test 1 · Per-size injection).</span></li>
-<li><span class="l-ko"><b>대가는 Pod를 한꺼번에 띄울 때의 지연</b>: 작은 노드에 WARM 1 / MIN 3을 주면 일반 Pod 10개를 한 번에 띄울 때 마지막 Pod가 Ready가 되기까지 65~83초가 걸렸습니다(WARM 4 / MIN 6은 16~32초). Pod 보안 그룹(SGPP) Pod는 branch ENI로 IP를 받아서 warm 값과 관계없이 2~4초였습니다(테스트 3 · Pod 시작 지연).</span><span class="l-en"><b>The cost is a slower start when many Pods start at once</b>: with WARM 1 / MIN 3, the last of 10 regular Pods started together became Ready after 65–83 seconds (16–32 seconds with WARM 4 / MIN 6). Pods using security groups for Pods (SGPP) get their IPs from branch ENIs and started in 2–4 seconds regardless of the warm values (Test 3 · Pod start latency).</span></li>
-<li><span class="l-ko"><b>값이 빠지는 경우</b>: Kyverno가 응답하지 않는데 failurePolicy가 Ignore이거나 Kyverno replica가 0일 때(테스트 4 · Kyverno 장애), 정책에 기본값이 없거나 두 값을 모두 0으로 줄 때(테스트 5 · 값 설정 실수), 업그레이드 때 매니페스트를 통째로 덮어쓸 때(테스트 6 · 값 변경과 업그레이드) aws-node는 기본값으로 떴습니다.</span><span class="l-en"><b>When the values are lost</b>: aws-node started with the defaults when Kyverno was unreachable with failurePolicy Ignore or scaled to 0 replicas (Test 4 · Kyverno failure), when the policy had no default or both values were 0 (Test 5 · Value mistakes), and when an upgrade replaced the whole manifest (Test 6 · Value change and upgrade).</span></li>
+<li><span class="l-ko"><b>IP 절감</b>: 노드당 일반 Pod 3개일 때 작은 노드(m6i.large)의 값을 WARM 4 / MIN 6에서 WARM 1 / MIN 3으로 낮추자 노드가 잡는 IP가 7개에서 4개로, 작은 노드 8대의 서브넷 IP 합계가 64개에서 40개로 줄었습니다(<a href="#ko-t2">작은 노드 IP 절감</a>).</span><span class="l-en"><b>IP saving</b>: with 3 regular Pods per node, lowering the small nodes (m6i.large) from WARM 4 / MIN 6 to WARM 1 / MIN 3 cut each node's IPs from 7 to 4 and the subnet IPs of eight small nodes from 64 to 40 (<a href="#en-t2">IP saving on small nodes</a>).</span></li>
+<li><span class="l-ko"><b>새 노드마다 맞는 값</b>: Karpenter가 새로 띄운 노드 약 20대가 모두 크기에 맞는 값을 받았습니다. 2대에서는 노드에 크기 label이 붙기 전에 aws-node가 먼저 배치되려 했는데, gate가 한 번 막아서 6초 뒤 label이 붙은 다음 맞는 값으로 배치됐습니다. 스크립트를 다시 돌렸을 때는 새 작은 노드 8대 중 1대가 거부 없이 기본값으로 떠서, gate가 값이 크기에 맞는지도 확인하게 바꿨습니다(<a href="#ko-t1">크기별 값 주입</a>).</span><span class="l-en"><b>Right values on every new node</b>: about 20 new Karpenter nodes all got the values for their size. On 2 of them aws-node was about to be placed before the node had its size label; the gate denied it once, and 6 seconds later, with the label in place, the Pod was placed with the right values. When I reran the scripts, 1 of 8 new small nodes got the defaults with no denial, so the gate now also checks that the values match the size (<a href="#en-t1">Per-size injection</a>).</span></li>
+<li><span class="l-ko"><b>대가는 Pod를 한꺼번에 띄울 때의 지연</b>: 작은 노드에 WARM 1 / MIN 3을 주면 일반 Pod 10개를 한 번에 띄울 때 마지막 Pod가 Ready가 되기까지 65~83초가 걸렸습니다(WARM 4 / MIN 6은 16~32초). Pod 보안 그룹(SGPP) Pod는 branch ENI로 IP를 받아서 warm 값과 관계없이 2~4초였습니다(<a href="#ko-t3">Pod 시작 지연</a>).</span><span class="l-en"><b>The cost is a slower start when many Pods start at once</b>: with WARM 1 / MIN 3, the last of 10 regular Pods started together became Ready after 65–83 seconds (16–32 seconds with WARM 4 / MIN 6). Pods using security groups for Pods (SGPP) get their IPs from branch ENIs and started in 2–4 seconds regardless of the warm values (<a href="#en-t3">Pod start latency</a>).</span></li>
+<li><span class="l-ko"><b>값이 빠지는 경우</b>: Kyverno가 응답하지 않는데 failurePolicy가 Ignore이거나 Kyverno replica가 0일 때(<a href="#ko-t4">Kyverno 장애</a>), 정책에 기본값이 없거나 두 값을 모두 0으로 줄 때(<a href="#ko-t5">값 설정 실수</a>), 업그레이드 때 매니페스트를 통째로 덮어쓸 때(<a href="#ko-t6">값 변경과 업그레이드</a>) aws-node는 기본값으로 떴습니다.</span><span class="l-en"><b>When the values are lost</b>: aws-node started with the defaults when Kyverno was unreachable with failurePolicy Ignore or scaled to 0 replicas (<a href="#en-t4">Kyverno failure</a>), when the policy had no default or both values were 0 (<a href="#en-t5">Value mistakes</a>), and when an upgrade replaced the whole manifest (<a href="#en-t6">Value change and upgrade</a>).</span></li>
 </ul>
 </header>
 
@@ -16,12 +16,12 @@
 <a href="#en-s1">Per-size values and two ways to set them</a>
 <a href="#en-s2">Results of the six tests</a>
 <a href="#en-s3">Test setup</a>
-<a href="#en-t1">Test 1 · Per-size injection</a>
-<a href="#en-t2">Test 2 · IP saving on small nodes</a>
-<a href="#en-t3">Test 3 · Pod start latency</a>
-<a href="#en-t4">Test 4 · Kyverno failure</a>
-<a href="#en-t5">Test 5 · Value mistakes</a>
-<a href="#en-t6">Test 6 · Value change and upgrade</a>
+<a href="#en-t1">Per-size injection</a>
+<a href="#en-t2">IP saving on small nodes</a>
+<a href="#en-t3">Pod start latency</a>
+<a href="#en-t4">Kyverno failure</a>
+<a href="#en-t5">Value mistakes</a>
+<a href="#en-t6">Value change and upgrade</a>
 <a href="#en-s4">Settings that reproduce it</a>
 <a href="#en-s5">When to apply it and what to check first</a>
 <a href="#en-s6">What I did not test</a>
@@ -33,12 +33,12 @@
 <a href="#ko-s1">노드 크기별 값과 두 가지 방법</a>
 <a href="#ko-s2">여섯 가지 테스트 결과</a>
 <a href="#ko-s3">테스트 환경</a>
-<a href="#ko-t1">테스트 1 · 크기별 값 주입</a>
-<a href="#ko-t2">테스트 2 · 작은 노드 IP 절감</a>
-<a href="#ko-t3">테스트 3 · Pod 시작 지연</a>
-<a href="#ko-t4">테스트 4 · Kyverno 장애</a>
-<a href="#ko-t5">테스트 5 · 값 설정 실수</a>
-<a href="#ko-t6">테스트 6 · 값 변경과 업그레이드</a>
+<a href="#ko-t1">크기별 값 주입</a>
+<a href="#ko-t2">작은 노드 IP 절감</a>
+<a href="#ko-t3">Pod 시작 지연</a>
+<a href="#ko-t4">Kyverno 장애</a>
+<a href="#ko-t5">값 설정 실수</a>
+<a href="#ko-t6">값 변경과 업그레이드</a>
 <a href="#ko-s4">재현 설정</a>
 <a href="#ko-s5">적용 전에 확인할 것</a>
 <a href="#ko-s6">테스트하지 않은 것</a>
