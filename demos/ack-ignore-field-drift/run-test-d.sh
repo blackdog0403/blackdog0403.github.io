@@ -1,16 +1,29 @@
 #!/usr/bin/env bash
-# Test D: an ACK TargetGroup (platform team) and an LBC TargetGroupBinding (app
-# platform team) on the same target group, blue cluster only.
-#   D1a  gate off, no ignore: change the TG CR spec      expect ACK deregisters the Pod IPs, and
-#        then nothing changes for D_RECOVERY_WAIT        LBC does not register them again (no endpoint change)
-#   D1b  gate off, no ignore: restart the ACK controller expect ACK deregisters the Pod IPs
-#   D2   gate on + ignore-field-drift: spec.targets:
-#        restart, then change healthCheckPath            expect Pod IPs stay, health check changes
-#   D3   gate on: a second TG CR (<prefix>-tg-d3, no listener) with spec.targets [D3_IP]
-#        and ignore-field-drift: spec.targets            expect ACK does not register the IP: targets are
-#                                                        registered by the post-create update, and the ignore
-#                                                        keeps spec.targets out of that update's delta
-# Evidence (masked) goes to results/test-d-<time>/.
+# ACK and LBC share one TargetGroup
+# Proves: an ACK TargetGroup CR (platform team) removes the Pod IPs an LBC
+# TargetGroupBinding (app platform team) registered on the same target group,
+# unless the CR carries ignore-field-drift: spec.targets. Blue cluster only.
+#
+# Steps and expected results:
+#   1. Spec change without the annotation (gate off): change the TG CR spec, then
+#      touch nothing for D_RECOVERY_WAIT
+#      expect: ACK deregisters the Pod IPs; LBC does not register them again
+#      (no endpoint change). Checks D1a, D1a-stays, D1a-recovery
+#   2. ACK restart without the annotation (gate off): restart the ACK controller
+#      expect: ACK deregisters the Pod IPs. Check D1b
+#   3. With the annotation (gate on + ignore-field-drift: spec.targets): restart,
+#      then change healthCheckPath
+#      expect: Pod IPs stay; the health check change applies.
+#      Checks D2-restart, D2-healthcheck, D2-targets
+#   4. New TargetGroup with spec.targets ignored (gate on): a second TG CR
+#      (<prefix>-tg-d3, no listener) with spec.targets [D3_IP] and
+#      ignore-field-drift: spec.targets
+#      expect: ACK does not register the IP (targets are registered by the
+#      post-create update, and the ignore keeps spec.targets out of that update's
+#      delta), and deletes the TG with the CR. Checks D3, D3-deleted
+#
+# Evidence: results/test-d-<UTC time>/ (masked)
+# Knobs: D_RECOVERY_WAIT=600, D3_WAIT=120, SERIES_INTERVAL=5, CT_WAIT=900
 . "$(dirname "$0")/lib/common.sh"
 RECOVERY_WAIT=${D_RECOVERY_WAIT:-600}
 D3_WAIT=${D3_WAIT:-120}
@@ -33,10 +46,10 @@ finish() {
 }
 trap finish EXIT
 
-# LBC registers every ready Pod again. LBC caches the TG's targets for 5 minutes
-# and only re-reads unhealthy ones, so a scale-up alone can leave the Pods that
-# ACK removed out (seen in the 2026-12-03 run). Restart LBC for a fresh cache,
-# then scale up by one (a new endpoint starts a TGB reconcile) and back down.
+# reregister: LBC registers every ready Pod again. LBC caches the TG's targets for
+# 5 minutes and only re-reads unhealthy ones, so a scale-up alone can leave out the
+# Pods that ACK removed. Restart LBC for a fresh cache, then scale up by one (a new
+# endpoint starts a TGB reconcile) and back down.
 reregister() {
   restart_lbc blue
   scale_app blue 3
@@ -44,7 +57,8 @@ reregister() {
   scale_app blue 2
   wait_until 180 "blue Pods registered" pods_registered blue
 }
-snapshot() { # label
+# snapshot <label>: saves the TG CR, the TG and its target health.
+snapshot() {
   tg_cr get -o yaml | save "$1-tg-cr.yaml"
   awsx elbv2 describe-target-groups --target-group-arns "$TG_ARN" --output json | save "$1-describe-tg.json"
   awsx elbv2 describe-target-health --target-group-arn "$TG_ARN" --output json | save "$1-target-health.json"

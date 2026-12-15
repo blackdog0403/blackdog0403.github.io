@@ -1,20 +1,29 @@
 #!/usr/bin/env bash
-# Test E5: LBC blue/green handover on one target group, in the post's order, then
-# in a wrong order for comparison. The ACK TG on blue carries ignore-field-drift:
-# spec.targets with the gate on, as in test E.
-#   right  blue TGB false -> true, green TGB created true, replicas blue 2->0 and
-#          green 0->2 one at a time, then delete blue TGB
-#                                      expect no sample without a healthy Pod target,
-#                                      no running Pod missing from the TG for more than one sample
-#   wrong  blue TGB false -> true, green TGB created false (green 0 Pods), same steps
-#                                      expect green's first reconcile removes blue's IPs: samples with no healthy Pod target
+# Order of an LBC handover from blue to green
+# Proves: an LBC blue/green handover on one target group in the post's order keeps
+# a healthy Pod target throughout; a wrong order leaves a gap. The ACK TG on blue
+# carries ignore-field-drift: spec.targets with the gate on, as in run-test-e.sh.
+#
+# Steps and expected results:
+#   1. The post's order ("right"): blue TGB multiClusterTargetGroup false -> true,
+#      green TGB created true, replicas blue 2->0 and green 0->2 one at a time,
+#      then delete blue's TGB
+#      expect: no sample without a healthy Pod target, no running Pod missing from
+#      the TG for more than one sample. Checks E5-right-healthy, E5-right-missing
+#   2. A wrong order ("wrong"): the same, but green's TGB is created false
+#      (green 0 Pods)
+#      expect: green's first reconcile removes blue's IPs, so some samples have no
+#      healthy Pod target. Check E5-wrong-gap
 # Green's LBC is restarted before each run so its targets cache is empty, as on a
 # newly built cluster. Every SERIES_INTERVAL a sampler records the ready Pod IPs
 # of both clusters and the TG's targets (e5-<order>-series.txt); the analysis is
-# in e5-<order>-gaps.txt. Evidence goes to results/test-e5-<time>/.
+# in e5-<order>-gaps.txt.
+#
+# Evidence: results/test-e5-<UTC time>/ (masked)
+# Knobs: E5_STEP_WAIT=30, E5_HEALTHY_WAIT=180, E5_SETTLE=60, SERIES_INTERVAL=5, CT_WAIT=900
 . "$(dirname "$0")/lib/common.sh"
-STEP_WAIT=${E5_STEP_WAIT:-30}       # pause after each blue scale-down
-HEALTHY_WAIT=${E5_HEALTHY_WAIT:-180} # bound on waiting for green's new targets to turn healthy
+STEP_WAIT=${E5_STEP_WAIT:-30}       # pause after creating green's TGB and after each blue scale-down
+HEALTHY_WAIT=${E5_HEALTHY_WAIT:-180} # bound on waiting for blue's targets at setup and green's new targets to turn healthy
 SETTLE=${E5_SETTLE:-60}             # watch after deleting blue's TGB
 evidence_init e5
 expected_runtime $(( 2 * (420 + 3 * STEP_WAIT + 2 * 60 + SETTLE) + 180 ))
@@ -31,9 +40,10 @@ finish() {
 }
 trap finish EXIT
 
-# One line per sample: <epoch> <time> blue=<ip>,.. green=<ip>,.. targets=<ip>/<state>,..
+# start_sampler <file>: starts the sampler in the background. One line per sample:
+#   <epoch> <time> blue=<ip>,.. green=<ip>,.. targets=<ip>/<state>,..
 # A failed read is written as ERR and the analysis skips that sample.
-start_sampler() { # file
+start_sampler() {
   (
     set +e
     trap 'exit 0' TERM
@@ -47,12 +57,14 @@ start_sampler() { # file
   ) &
   SAMPLER_PID=$!
 }
+# stop_sampler: stops the sampler, if one runs.
 stop_sampler() { [[ -n $SAMPLER_PID ]] && kill "$SAMPLER_PID" 2>/dev/null; wait "$SAMPLER_PID" 2>/dev/null || true; SAMPLER_PID=; }
 
-# Reads the masked series (a value keeps its token within the run). A gap runs
-# from the first sample where the count is 0 to the next sample where it is not.
-# A Pod is missing while it is ready but has no non-draining target.
-analyze() { # series-file gaps-file
+# analyze <series file> <gaps file>: reads the masked series (a value keeps its
+# token within the run) and writes the gaps. A gap runs from the first sample where
+# the count is 0 to the next sample where it is not. A Pod is missing while it is
+# ready but has no non-draining target.
+analyze() {
   awk '
     function close_miss(ip, t) {
       if (mc[ip] > 1) { streaks++; d = t - ms[ip]; if (d > mmax) mmax = d
@@ -97,20 +109,25 @@ analyze() { # series-file gaps-file
       printf "missing_pod_streaks=%d\nmax_missing_s=%d\n", streaks, mmax
     }' "$RUN/$1" | save "$2"
 }
-gap() { awk -F= -v k="$1" '$1 == k {print $2}' "$RUN/$2"; } # key gaps-file
+# gap <key> <gaps file>: prints one value from the gaps file.
+gap() { awk -F= -v k="$1" '$1 == k {print $2}' "$RUN/$2"; }
 
-pods_healthy() { # cluster: every ready Pod IP is a healthy target
+# pods_healthy <cluster>: every ready Pod IP is a healthy target.
+pods_healthy() {
   local t ip ips
   ips=$(pod_ips "$1"); t=$(tg_targets | awk '$3 == "healthy" {print $1}')
   [[ -n $ips ]] || return 1
   for ip in $ips; do grep -qx "$ip" <<<"$t" || return 1; done
 }
-snapshot() { # label
+# snapshot <label>: saves both TGBs and the TG's target health.
+snapshot() {
   local c
   for c in blue green; do k "$c" -n "$APP_NS" get targetgroupbinding -o yaml | save "$1-$c-tgb.yaml"; done
   awsx elbv2 describe-target-health --target-group-arn "$TG_ARN" --output json | save "$1-target-health.json"
 }
-step() { # order cluster replicas: green waits for its new target to be healthy, blue pauses
+# step <order> <cluster> <replicas>: scales; green then waits for its new targets to
+# be healthy, blue pauses E5_STEP_WAIT.
+step() {
   mark "E5-$1: scale $2 to $3"
   scale_app "$2" "$3"
   if [[ $2 == green ]]; then
@@ -121,7 +138,9 @@ step() { # order cluster replicas: green waits for its new target to be healthy,
   fi
 }
 
-handover() { # right|wrong
+# handover <right|wrong>: runs one handover from a fresh setup, samples it and
+# writes e5-<order>-series.txt and e5-<order>-gaps.txt.
+handover() {
   local o=$1 mc=true
   [[ $o == right ]] || mc=false
   mark "E5-$o: setup: blue 2 Pods with a false TGB (single-cluster start), green 0 Pods"

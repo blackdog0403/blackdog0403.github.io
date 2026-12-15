@@ -1,12 +1,23 @@
 #!/usr/bin/env bash
-# Test B: does removing only the read-only annotation start a reconcile?
-# blue creates two queues (VisibilityTimeout 30) and is then frozen (read-only).
-# green has one adopt-or-create + read-only CR per queue with VisibilityTimeout 40.
-#   B-off  gate off: remove read-only on b-off   expect no AWS change within B_WAIT,
-#          then a spec change (41) is applied    expect AWS shows 41
-#   B-on   gate on:  remove read-only on b-on    expect AWS shows 40 within B_WAIT
+# Removing only the read-only annotation
+# Proves: whether removing only the read-only annotation starts a reconcile, with
+# the IgnoreFieldDrift gate off and on.
+#
+# Steps and expected results:
+#   1. Blue creates two queues, b-off and b-on (VisibilityTimeout 30), and is then
+#      frozen (read-only); green has one adopt-or-create + read-only CR per queue
+#      with VisibilityTimeout 40
+#      expect: no change (both 30). Check B-setup
+#   2. Gate off: remove read-only on green's b-off CR, then change its spec to 41
+#      expect: no AWS change within B_WAIT; after the spec change AWS shows 41.
+#      Checks B-off-annotation, B-off-spec
+#   3. Gate on (controller restart): remove read-only on green's b-on CR
+#      expect: the restart leaves b-on at 30; then AWS shows 40 within B_WAIT.
+#      Checks B-on-restart, B-on-annotation
 # Times are measured by polling GetQueueAttributes every 2s.
-# Evidence goes to results/test-b-<time>/.
+#
+# Evidence: results/test-b-<UTC time>/ (masked)
+# Knobs: B_WAIT=120, CT_WAIT=900
 . "$(dirname "$0")/lib/common.sh"
 B_WAIT=${B_WAIT:-120}
 evidence_init b
@@ -14,6 +25,7 @@ expected_runtime $(( 180 + 2 * B_WAIT ))
 record_versions
 NS=$PREFIX-b
 QURL_B_OFF= QURL_B_ON=
+# qurl <b-off|b-on>: prints that queue's URL.
 qurl() {
   case $1 in
     b-off) echo "$QURL_B_OFF" ;;
@@ -32,9 +44,11 @@ finish() {
 }
 trap finish EXIT
 
+# vt <queue>: the queue's VisibilityTimeout in AWS.
 vt() { awsx sqs get-queue-attributes --queue-url "$(qurl "$1")" --attribute-names VisibilityTimeout --query Attributes.VisibilityTimeout --output text; }
-# Polls until VisibilityTimeout == want; prints seconds, returns 1 on timeout.
-time_until_vt() { # queue want timeout
+# time_until_vt <queue> <want> <timeout s>: polls every 2s until VisibilityTimeout
+# is <want>; prints the seconds, returns 1 on timeout.
+time_until_vt() {
   local s=$SECONDS
   while (( SECONDS - s < $3 )); do
     if [[ "$(vt "$1")" == "$2" ]]; then echo "$(now) $1 VisibilityTimeout=$2 after $((SECONDS - s))s"; return 0; fi
@@ -42,6 +56,7 @@ time_until_vt() { # queue want timeout
   done
   echo "$(now) $1 VisibilityTimeout still $(vt "$1") after $3s"; return 1
 }
+# green_cr <queue> <label>: saves green's Queue CR as <label>-green-<queue>.json.
 green_cr() { k green -n "$NS" get queue "$1" -o json | save "$2-green-$1.json"; }
 
 set_gate green sqs false

@@ -1,30 +1,47 @@
 #!/usr/bin/env bash
-# Test E: blue and green LBC share one target group through TargetGroupBindings.
-# The ACK TG on blue carries ignore-field-drift: spec.targets with the gate on,
-# so only the two LBCs (and, in E6, the local credentials) touch the target list.
-# LBC v3.7.0 caches each TG's targets for 5 minutes. Until the entry expires it
-# re-reads only the cached targets that are not healthy, so it does not see
-# targets another cluster added after the cache was filled.
-#   E1    both TGBs false                      expect green's first reconcile removes blue's IPs;
-#                                              blue's reconcile within its cache TTL leaves green's IPs
-#   E1a   both false, LBC_CACHE_WAIT past TTL  expect every reconcile removes the other cluster's IPs (E_CYCLES cycles)
-#   E1b   both false, right after LBC restart  expect the same
-#   E6    an external IP registered with the local credentials
-#                                              expect true TGBs leave it; a false reconcile after the TTL removes it
-#   E4    false -> true on each TGB            expect "Initial data population" log, no deregistration on that reconcile
-#   E2    both true                            expect both clusters' IPs stay through reconciles
-#   E3i   delete green's false TGB within its cache TTL, after blue registered again
-#                                              expect only IPs in green's cache are removed, blue's stay
-#   E3ii  delete green's false TGB with an empty cache (green LBC restarted)
-#                                              expect blue's IPs are removed too
+# Blue's and green's LBC share one TargetGroup
+# Proves: blue's and green's LBC remove each other's targets on a shared target
+# group with multiClusterTargetGroup=false, and keep them with true. The ACK TG on
+# blue carries ignore-field-drift: spec.targets with the gate on, so only the two
+# LBCs (and, for the external IP, the local credentials) touch the target list.
+# LBC v3.7.0 caches each TG's targets for 5 minutes, so the steps wait past the
+# cache or restart LBC.
+#
+# Steps and expected results, in run order (each step starts from the state the
+# last one left):
+#   1. Both TGBs multiClusterTargetGroup=false
+#      expect: green's first reconcile removes blue's IPs; blue's reconcile within
+#      its cache TTL leaves green's IPs. Checks E1-green, E1-blue-cached
+#   2. Both false, LBC_CACHE_WAIT past the cache TTL, E_CYCLES rounds
+#      expect: every reconcile removes the other cluster's IPs.
+#      Checks E1a-<round>-blue, E1a-<round>-green, E1a
+#   3. Both false, right after an LBC restart, E_CYCLES rounds
+#      expect: the same. Checks E1b-<round>-blue, E1b-<round>-green, E1b
+#   4. Register an external (non-Pod) IP with the local credentials
+#   5. false -> true on each TGB
+#      expect: "Initial data population" log, no deregistration on that reconcile,
+#      the external IP stays. Checks E4-blue-keep, E4-blue-log, E4-green-keep,
+#      E4-green-log, E6-true-first
+#   6. Both true, scale both clusters
+#      expect: both clusters' IPs and the external IP stay. Checks E2, E6-true
+#   7. Green back to false after its cache TTL
+#      expect: green's reconcile removes the external IP. Check E6-false
+#   8. Delete green's false TGB within its cache TTL, after blue registered again
+#      expect: only IPs in green's cache are removed; blue's stay.
+#      Checks E3i-before, E3i
+#   9. Delete green's false TGB with an empty cache (green LBC restarted)
+#      expect: blue's IPs are removed too. Checks E3ii-before, E3ii
 # A reconcile is started by scaling the Deployment (a new or removed endpoint);
-# LBC's own resync (--sync-period) is 10 hours. Evidence goes to results/test-e-<time>/.
+# LBC's own resync (--sync-period) is 10 hours.
+#
+# Evidence: results/test-e-<UTC time>/ (masked)
+# Knobs: LBC_CACHE_WAIT=330, E_CYCLES=3, OBSERVE_WAIT=60, SERIES_INTERVAL=5, CT_WAIT=900
 . "$(dirname "$0")/lib/common.sh"
 CACHE_WAIT=${LBC_CACHE_WAIT:-330}
 CYCLES=${E_CYCLES:-3}
 OBSERVE=${OBSERVE_WAIT:-60}
 evidence_init e
-# setup + E1, E1a, E1b, E6/E4/E2, E3i, E3ii, cleanup; one scale-and-watch is about OBSERVE + 60s
+# setup, steps 1-9 above, cleanup; one scale-and-watch is about OBSERVE + 60s
 expected_runtime $(( 420 + CYCLES * (CACHE_WAIT + 2 * (OBSERVE + 60)) + CYCLES * 2 * (OBSERVE + 120) + 240 + CACHE_WAIT + 600 ))
 record_versions
 
@@ -45,7 +62,9 @@ finish() {
 }
 trap finish EXIT
 
-snapshot() { # label
+# snapshot <label>: saves both TGBs, both LBCs' aws-lbc-targets-* ConfigMaps and
+# the TG's target health.
+snapshot() {
   local c
   for c in blue green; do
     k "$c" -n "$APP_NS" get targetgroupbinding -o yaml | save "$1-$c-tgb.yaml"
@@ -56,27 +75,31 @@ snapshot() { # label
   done
   awsx elbv2 describe-target-health --target-group-arn "$TG_ARN" --output json | save "$1-target-health.json"
 }
-set_mc() { # cluster true|false
+# set_mc <cluster> <true|false>: patches multiClusterTargetGroup on that cluster's TGB.
+set_mc() {
   mark "$1 TGB multiClusterTargetGroup=$2"
   k "$1" -n "$APP_NS" patch targetgroupbinding web --type merge -p "{\"spec\":{\"multiClusterTargetGroup\":$2}}"
 }
-lbc_log_has() { # cluster pattern
+# lbc_log_has <cluster> <pattern>: the LBC logs since the run started contain pattern.
+lbc_log_has() {
   k "$1" -n kube-system logs -l app.kubernetes.io/name=aws-load-balancer-controller --since-time="$START_ISO" --tail=-1 \
     | grep "$2" > /dev/null # not grep -q: an early exit fails the pipe under pipefail
 }
+# other_of <blue|green>: prints the other cluster.
 other_of() { if [[ $1 == blue ]]; then echo green; else echo blue; fi; }
-bump() { # cluster: 2 <-> 3 replicas, so an endpoint is added or removed and LBC reconciles
+# bump <cluster>: 2 <-> 3 replicas, so an endpoint is added or removed and LBC reconciles.
+bump() {
   local r
   r=$(k "$1" -n "$APP_NS" get deploy web -o jsonpath='{.spec.replicas}')
   if (( r == 2 )); then scale_app "$1" 3; else scale_app "$1" 2; fi
 }
 
-# Scales <cluster>, watches OBSERVE_WAIT seconds for the other cluster's IPs to
-# leave the TG, then up to 60s for all of <cluster>'s Pods to be registered.
-# One line per trigger goes to e1-triggers.txt. Sets REMOVED to yes, no, or n/a
-# (the other cluster had no IP registered, so there was nothing to remove).
+# trigger <id> <cluster>: scales <cluster>, watches OBSERVE_WAIT seconds for the
+# other cluster's IPs to leave the TG, then up to 60s for all of <cluster>'s Pods
+# to be registered. One line per trigger goes to e1-triggers.txt. Sets REMOVED to
+# yes, no, or n/a (the other cluster had no IP registered, so nothing to remove).
 REMOVED=
-trigger() { # id cluster
+trigger() {
   local id=$1 c=$2 o before s t=- own
   o=$(other_of "$c")
   REMOVED=n/a
@@ -91,23 +114,28 @@ trigger() { # id cluster
   echo "$(now) $id $c removed_$o=$REMOVED after_s=$t own_registered=$own" | save_append e1-triggers.txt
 }
 TRIGGERS=0 REMOVALS=0
-expect_removal() { # id cluster why
+# expect_removal <id> <cluster> <why>: runs trigger and records PASS when it removed
+# the other cluster's IPs; counts triggers and removals for count_removals.
+expect_removal() {
   local r=FAIL
   trigger "$1" "$2"
   TRIGGERS=$((TRIGGERS + 1))
   if [[ $REMOVED == yes ]]; then r=PASS REMOVALS=$((REMOVALS + 1)); fi
   result "$1" "$r" "$3, $2 LBC removes $(other_of "$2")'s IPs (removed=$REMOVED)"
 }
-count_removals() { # name why
+# count_removals <name> <why>: PASS when every trigger since the last call removed
+# the other cluster's IPs; resets the counters.
+count_removals() {
   local r=FAIL
   if (( TRIGGERS > 0 && REMOVALS == TRIGGERS )); then r=PASS; fi
   result "$1" "$r" "$2: removals in $REMOVALS of $TRIGGERS reconciles"
   TRIGGERS=0 REMOVALS=0
 }
 
-# Deletes green's TGB and records which targets LBC's cleanup removed, by owner.
+# delete_green_tgb <label>: deletes green's TGB and records which targets LBC's
+# cleanup removed, by owner (sets REMOVED_COUNTS).
 REMOVED_COUNTS=
-delete_green_tgb() { # label
+delete_green_tgb() {
   local before after removed
   before=$(owned_targets | sort)
   echo "$before" | save "$1-targets-before.txt"

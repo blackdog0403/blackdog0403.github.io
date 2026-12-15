@@ -1,11 +1,20 @@
 #!/usr/bin/env bash
-# Deletes what the tests created inside the clusters, while the controllers are
-# still running so they remove their AWS resources:
+# Clean up the resources the tests created
+# Does: deletes what the tests created inside the clusters while the controllers
+# still run, so they remove their AWS resources. Run it before destroying the
+# stack (destroy.sh does both).
+#
+# Steps and expected results:
 #   1. test namespaces (TargetGroupBindings, nginx Pods, Queue CRs)
-#   2. ACK Listener, TargetGroups (tg, and tg-d3 if test D stopped early), LoadBalancer on blue.
-#      The external target test E registers goes with the shared target group.
-# Then checks that no ALB, target group, queue or ALB network interface with the
-# prefix is left. Run it before destroying the stack (destroy.sh does both).
+#   2. ACK Listener, TargetGroups (tg, and tg-d3 if run-test-d.sh stopped early),
+#      LoadBalancer on blue. The external target run-test-e.sh registers goes with
+#      the shared target group.
+#   3. leftovers
+#      expect: no ALB, target group, queue or ALB network interface with the prefix;
+#      otherwise exit 1 before Terraform
+#
+# Evidence: none (console only)
+# Knobs: none
 . "$(dirname "$0")/lib/common.sh"
 
 for c in green blue; do

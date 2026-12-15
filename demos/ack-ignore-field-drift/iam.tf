@@ -46,8 +46,8 @@ locals {
         Condition = { StringEquals = { "iam:AWSServiceName" = "elasticloadbalancing.amazonaws.com" } }
       },
     ]
-    # Same permissions on blue and green: test A shows that read-only stops the
-    # writes, not IAM.
+    # Same permissions on blue and green: run-test-a.sh shows that read-only
+    # stops the writes, not IAM.
     ack_sqs = [
       { Effect = "Allow", Action = ["sqs:ListQueues"], Resource = "*" },
       {
