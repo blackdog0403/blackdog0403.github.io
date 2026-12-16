@@ -10,7 +10,7 @@ test nodes a run expects, MIN_GAP (default 90) the seconds a scale run waits
 after deleting the previous Deployment, TIMEOUT (default 1800) the seconds a
 run waits for its Pods.
 """
-import csv, json, math, os, statistics, subprocess, sys, threading, time
+import csv, json, math, os, re, statistics, subprocess, sys, threading, time
 from collections import Counter
 from datetime import datetime, timezone
 
@@ -28,12 +28,19 @@ if not REGION:
 AWS = (["--profile", os.environ["AWS_PROFILE"]] if os.environ.get("AWS_PROFILE") else []) \
     + ["--region", REGION, "--output", "json"]
 ENI_ANNOTATION = "vpc.amazonaws.com/pod-eni"
+# Connection drops on the SSM tunnel or the network; the command is tried again.
+TRANSIENT = re.compile(r"connection (lost|refused|reset)|Could not connect|EOF|i/o timeout|TLS handshake|"
+                       r"Unable to connect|context deadline exceeded|Please retry", re.I)
 
 
 def run(args, stdin=None, check=True):
-    """Run a command and return its stdout. Stops with the command and its stderr when it fails,
-    unless check is False."""
-    p = subprocess.run(args, input=stdin, capture_output=True, text=True)
+    """Run a command and return its stdout, trying again up to 5 times after a connection error.
+    Stops with the command and its stderr when it fails, unless check is False."""
+    for _ in range(5):
+        p = subprocess.run(args, input=stdin, capture_output=True, text=True)
+        if p.returncode == 0 or not TRANSIENT.search(p.stderr):
+            break
+        time.sleep(3)
     if check and p.returncode != 0:
         raise SystemExit(f"command failed ({p.returncode}): {' '.join(args)}\n{p.stderr.strip()}")
     return p.stdout
