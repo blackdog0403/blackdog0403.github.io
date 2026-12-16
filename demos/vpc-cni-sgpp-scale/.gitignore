@@ -1,0 +1,10 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan*
+results/
+*.log
+__pycache__/
+# written by setup.sh for the Region in use
+k8s/aws-k8s-cni-*.yaml
