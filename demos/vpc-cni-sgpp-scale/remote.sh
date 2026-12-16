@@ -3,7 +3,8 @@
 # inside the VPC, so the laptop may sleep or go offline meanwhile. No tunnel.
 #   ./remote.sh start    upload this folder to the runner bucket and start
 #                        runner/on-runner.sh with SSM Run Command (6 h limit)
-#   ./remote.sh status   command status and the last lines of results/runner.log
+#   ./remote.sh status   results/DONE (exit code, once it has ended) and the
+#                        last lines of results/runner.log
 #   ./remote.sh fetch    copy results/ from the bucket
 # The test nodes must be down before start (cleanup.sh); on-runner.sh brings
 # them up and removes them again when it ends, whatever the outcome.
@@ -37,8 +38,7 @@ start)
   echo "started command $(cat .remote-command-id) on $ID"
   ;;
 status)
-  aws "${A[@]}" ssm get-command-invocation --command-id "$(cat .remote-command-id)" --instance-id "$ID" \
-    --query '[Status, StatusDetails]' --output text
+  aws "${A[@]}" s3 cp "s3://$BUCKET/results/DONE" - 2>/dev/null || echo "still running (no results/DONE yet)"
   aws "${A[@]}" s3 cp "s3://$BUCKET/results/runner.log" - 2>/dev/null | tail -n "${LINES:-20}" || true
   ;;
 fetch)
