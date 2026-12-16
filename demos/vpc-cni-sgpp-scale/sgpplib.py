@@ -115,7 +115,7 @@ def apply_deployment(replicas):
 
 
 def current_pods():
-    return json.loads(run(K + ["get", "pods", "-l", f"app={DEPLOY}", "-o", "json"]))["items"]
+    return json.loads(run(K + ["get", "pods", "-l", f"app={DEPLOY}", "-o", "json", "--show-managed-fields"]))["items"]
 
 
 def wait_no_pods(timeout=600):
@@ -127,15 +127,15 @@ def wait_no_pods(timeout=600):
 
 
 def wait_rollout(deadline):
-    """kubectl rollout status until it succeeds (retried, because the tunnel can drop the watch) or the
-    deadline passes. Returns whether the rollout completed."""
-    while (left := int(deadline - time.time())) > 0:
-        p = subprocess.run(K + ["rollout", "status", f"deploy/{DEPLOY}", f"--timeout={left}s"],
-                           capture_output=True, text=True)
-        if p.returncode == 0:
+    """Polls the Deployment until the rollout is complete or the deadline passes; a kubectl watch
+    (rollout status) can stall silently on the SSM tunnel. Returns whether the rollout completed."""
+    while time.time() < deadline:
+        d = json.loads(run(K + ["get", "deploy", DEPLOY, "-o", "json"], check=False) or "{}")
+        want, st = d.get("spec", {}).get("replicas"), d.get("status", {})
+        if (want is not None and st.get("observedGeneration", 0) >= d["metadata"]["generation"]
+                and st.get("replicas", 0) == st.get("updatedReplicas", 0) == st.get("availableReplicas", 0) == want):
             return True
-        print(f"  rollout status: {p.stderr.strip()}", file=sys.stderr, flush=True)
-        time.sleep(5)
+        time.sleep(2)
     return False
 
 
@@ -161,7 +161,8 @@ class PodWatch:
 
     def _loop(self):
         while not self._stop.is_set():
-            self._proc = subprocess.Popen(K + ["get", "pods", "-l", f"app={DEPLOY}", "-w", "-o", self.TEMPLATE],
+            self._proc = subprocess.Popen(K + ["get", "pods", "-l", f"app={DEPLOY}", "-w", "--request-timeout=120s",
+                                                   "-o", self.TEMPLATE],
                                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
             for line in self._proc.stdout:
                 self._seen(line.rstrip("\n").split("|", 4), time.time())
@@ -239,6 +240,13 @@ def ready_time(pod):
                  if c["type"] == "Ready" and c["status"] == "True"), None)
 
 
+def eni_api_time(pod):
+    """When the VPC Resource Controller wrote the annotation, on the API server clock (1 s steps)."""
+    key = "f:" + ENI_ANNOTATION
+    return next((parse_time(m["time"]) for m in pod["metadata"].get("managedFields", [])
+                 if key in m.get("fieldsV1", {}).get("f:metadata", {}).get("f:annotations", {})), None)
+
+
 def pod_rows(watch, items):
     rows = []
     for p in items:
@@ -246,10 +254,13 @@ def pod_rows(watch, items):
         w = watch.pods.get(name, {})
         created, seen, eni_seen, ready = (parse_time(p["metadata"]["creationTimestamp"]), w.get("seen"),
                                           w.get("eni_seen"), ready_time(p))
+        eni_api = eni_api_time(p)
         rows.append({
             "pod": name, "node": p["spec"].get("nodeName", ""), "created": iso(created),
             "seen": iso(seen) if seen else "", "eni_seen": iso(eni_seen) if eni_seen else "",
+            "eni_api": iso(eni_api) if eni_api else "",
             "ready": iso(ready) if ready else "", "create_to_seen_s": seconds(created, seen),
+            "create_to_eni_api_s": seconds(created, eni_api), "eni_api_to_ready_s": seconds(eni_api, ready),
             "create_to_eni_s": seconds(created, eni_seen), "create_to_ready_s": seconds(created, ready),
             "eni_to_ready_s": seconds(eni_seen, ready),
             "eni_id": w.get("eni_id") or eni_id((p["metadata"].get("annotations") or {}).get(ENI_ANNOTATION)),
@@ -295,9 +306,11 @@ def finish(label, kind, count, cluster, nodes, start, end, watch, enis, done, he
     lines = [f"### {label}  (start {iso(start)})", "", *header, "",
              "| item | value |", "| --- | --- |",
              f"| all Ready | {'yes' if done and len(ready) == count else f'no ({len(ready)} of {count})'} |",
-             f"| creation -> {ENI_ANNOTATION} annotation | {stats(col('create_to_eni_s'))} |",
-             f"| creation -> Ready | {stats(col('create_to_ready_s'))} |",
-             f"| annotation -> Ready | {stats(col('eni_to_ready_s'))} |",
+             # API server clock, 1 s steps: creationTimestamp, managedFields time of the annotation, Ready.
+             f"| creation -> annotation written (API clock) | {stats(col('create_to_eni_api_s'))} |",
+             f"| creation -> Ready (API clock) | {stats(col('create_to_ready_s'))} |",
+             f"| annotation written -> Ready (API clock) | {stats(col('eni_api_to_ready_s'))} |",
+             f"| creation -> annotation seen by the watch (local clock) | {stats(col('create_to_eni_s'))} |",
              f"| last Pod Ready after start | {max((parse_time(r['ready']) for r in ready), default=start) - start:.1f} s |",
              f"| branch ENIs at most | {enis.max()} (available at most {enis.max('available')}) |",
              f"| branch ENIs other than live test Pods at most | {max((r['other'] for r in erows), default=0)} |",
