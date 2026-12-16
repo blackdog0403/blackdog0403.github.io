@@ -74,11 +74,24 @@ Starts one SGPP Pod and prints its summary. It worked when `all Ready` is `yes`,
 
 ### Step 5 · Run the measurements
 
+The measurements take about 2.5 hours. Run them on the runner instance inside the VPC, so they do not depend on your laptop staying awake or on the SSM tunnel:
+
+```bash
+./cleanup.sh               # the runner brings the test nodes up itself
+./remote.sh start
+./remote.sh status         # any time; the laptop may sleep in between
+./remote.sh fetch          # copies results/ from the bucket
+```
+
+`remote.sh start` uploads this folder and the Terraform outputs to the runner bucket and starts `runner/on-runner.sh` with SSM Run Command. On the instance it installs kubectl for the cluster's version (checked against its published sha256), runs `nodes-up.sh` to bring up the 10 test nodes, checks the tools with 10 SGPP Pods (`results/smoke/`), runs `run-until-done.sh` (`run-all.sh`, tried up to 3 times; finished runs are skipped), and then runs `cleanup.sh` whatever the outcome, so the test nodes do not keep running. `results/` goes to the bucket every 5 minutes; `results/DONE` holds the exit code when it has ended, and `results/runner.log` has the whole output.
+
+To run them from your laptop instead, with `./tunnel.sh` running:
+
 ```bash
 ./run-all.sh
 ```
 
-Runs, in this order: `sgpp-scale.py scale-<n>-r<1|2> <n>` for 50, 100, 200, 400 and 500 Pods, then `sgpp-rollout.py rollout-400 400` and `sgpp-rollout.py rollout-500 500`. Each run prints its summary. After each run, `cloudtrail.py <label>` starts in the background and waits until 15 minutes after the run before it reads CloudTrail, because CloudTrail delivers events some minutes late. `run-all.sh` ends after the last lookup and prints every `cloudtrail.txt`. When it ends, or stops on an error, it reminds you that the 10 test nodes are still running. You can run `./cleanup.sh` in another terminal as soon as the last measurement has printed its summary, while the last CloudTrail lookup is still waiting: the lookups only read CloudTrail.
+Either way, `run-all.sh` runs, in this order: `sgpp-scale.py scale-<n>-r<1|2> <n>` for 50, 100, 200, 400 and 500 Pods, then `sgpp-rollout.py rollout-400 400` and `sgpp-rollout.py rollout-500 500`. Each run prints its summary. After each run, `cloudtrail.py <label>` starts in the background and waits until 15 minutes after the run before it reads CloudTrail, because CloudTrail delivers events some minutes late. `run-all.sh` ends after the last lookup and prints every `cloudtrail.txt`. When it ends, or stops on an error, it reminds you that the 10 test nodes are still running. You can run `./cleanup.sh` in another terminal as soon as the last measurement has printed its summary, while the last CloudTrail lookup is still waiting: the lookups only read CloudTrail.
 
 To run one measurement by hand:
 
@@ -139,6 +152,7 @@ Each run writes `results/<label>/` (set `RESULTS` to write somewhere else):
 | System node group | One `t3.large` (label `role=system`) for Karpenter, CoreDNS and the tunnel |
 | IAM | Roles for the cluster (with `AmazonEKSVPCResourceController`), the nodes and the Karpenter controller (IRSA), an OIDC provider, and the `karpenter.sh/discovery` tag on the cluster security group |
 | Pod security group (`sgpp.tf`) | No ingress, all egress; the SecurityGroupPolicy gives it to the test Pods |
+| Runner (`runner.tf`) | One `t3.small` AL2023 instance in the first private subnet with the cluster security group, IMDSv2 only, reached only through SSM; its role can describe the cluster, ENIs, instances and images, look up CloudTrail and use the runner bucket, and has an EKS access entry with `AmazonEKSClusterAdminPolicy`. A private S3 bucket (Block Public Access on) carries the scripts and results |
 | In the cluster (`setup.sh`) | aws-node from the upstream v1.23.3 manifest with `ENABLE_POD_ENI=true`; Karpenter 1.15.3 with NodePool `sgpp` (`m6i.4xlarge` only, on-demand, CPU limit 160, no consolidation or expiry); namespace `sgpp-scale` with SecurityGroupPolicy `sgpp` |
 
 The test Pods are `registry.k8s.io/pause:3.10` with `topologySpreadConstraints` (`maxSkew: 1` across `kubernetes.io/hostname`) and a node selector for NodePool `sgpp`, so they spread evenly over the 10 test nodes and never land on the system node.
@@ -152,7 +166,7 @@ Approximate on-demand prices in Seoul (`ap-northeast-2`). Check the prices for y
 | Item | About |
 |---|---|
 | 10 × `m6i.4xlarge` ($0.944/h each) | $9.44/h |
-| EKS control plane, `t3.large` system node, NAT gateway | $0.30/h, plus NAT data processing |
+| EKS control plane, `t3.large` system node, `t3.small` runner, NAT gateway | $0.33/h, plus NAT data processing |
 | Total while the test nodes run | $9.7/h |
 
 CloudTrail event history is free, so the lookups add nothing. Test nodes stay until you remove them, because consolidation is off. Run `cleanup.sh` when you pause.

@@ -9,10 +9,11 @@ cd "$(dirname "$0")"
 # Credentials come from the environment: --profile is passed only when AWS_PROFILE is set.
 REGION=${AWS_REGION:-${AWS_DEFAULT_REGION:-}}
 [[ -n $REGION ]] || { echo "set AWS_REGION (or AWS_DEFAULT_REGION) to the Region of the cluster" >&2; exit 1; }
-K="kubectl --context sgppscale-tunnel"
+CTX=${KUBE_CONTEXT:-sgppscale-tunnel}
+K="kubectl --context $CTX"
 OUT=${RESULTS:-results}/$1
 mkdir -p "$OUT"
-CLUSTER=$(terraform output -raw cluster_name)
+CLUSTER=$(python3 -c 'import sgpplib; print(sgpplib.tf_output("cluster_name"))')
 
 {
   echo "# versions $(date -u +%FT%TZ)"
@@ -38,14 +39,16 @@ CLUSTER=$(terraform output -raw cluster_name)
   echo "## aws-node env"
   $K -n kube-system get ds aws-node -o jsonpath='{range .spec.template.spec.containers[?(@.name=="aws-node")].env[*]}{.name}={.value}{"\n"}{end}'
   echo "## Karpenter chart and image"
-  helm --kube-context sgppscale-tunnel list -n kube-system --filter '^karpenter$'
+  helm --kube-context "$CTX" list -n kube-system --filter '^karpenter$' || true
   $K -n kube-system get pods -l app.kubernetes.io/name=karpenter \
     -o jsonpath='{range .items[*]}{range .status.containerStatuses[*]}{.image}{"\t"}{.imageID}{"\n"}{end}{end}' | sort -u
-  echo "## local tools"
-  terraform version | head -1
+  echo "## local tools (the runner instance has no terraform, helm or session-manager-plugin)"
+  hostname
+  terraform version 2>/dev/null | head -1 || true
   aws --version
-  helm version --short
-  session-manager-plugin --version
+  helm version --short || true
+  session-manager-plugin --version || true
+  kubectl version --client | head -1
   python3 --version
 } > "$OUT/versions.txt" 2>&1
 echo "wrote $OUT/versions.txt"

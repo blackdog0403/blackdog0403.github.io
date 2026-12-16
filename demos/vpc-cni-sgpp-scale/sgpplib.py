@@ -20,7 +20,8 @@ NODES = int(os.environ.get("NODES", "10"))
 MIN_GAP = float(os.environ.get("MIN_GAP", "90"))
 TIMEOUT = int(os.environ.get("TIMEOUT", "1800"))
 NS, DEPLOY, NODEPOOL = "sgpp-scale", "sgpp", "sgpp"
-KUBECTL = ["kubectl", "--context", "sgppscale-tunnel"]
+# sgppscale-tunnel from tunnel.sh on a laptop; runner/on-runner.sh sets sgppscale-runner.
+KUBECTL = ["kubectl", "--context", os.environ.get("KUBE_CONTEXT", "sgppscale-tunnel")]
 K = KUBECTL + ["-n", NS]
 REGION = os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION")
 if not REGION:
@@ -47,6 +48,10 @@ def run(args, stdin=None, check=True):
 
 
 def tf_output(name):
+    """terraform output, or tf-outputs.json where there is no Terraform state (the runner instance)."""
+    saved = os.path.join(HERE, "tf-outputs.json")
+    if os.path.exists(saved):
+        return json.load(open(saved))[name]["value"]
     return run(["terraform", f"-chdir={HERE}", "output", "-raw", name]).strip()
 
 

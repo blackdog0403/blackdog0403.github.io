@@ -4,6 +4,10 @@
 *.tfplan
 tfplan*
 results/
+results-attempt*/
+# written by remote.sh
+.remote-command-id
+tf-outputs.json
 *.log
 __pycache__/
 # written by setup.sh for the Region in use

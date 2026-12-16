@@ -7,7 +7,7 @@
 set -Eeuo pipefail
 [[ $# == 1 ]] || { echo "usage: $0 <replicas>" >&2; exit 2; }
 N=$1
-K="kubectl --context sgppscale-tunnel"
+K="kubectl --context ${KUBE_CONTEXT:-sgppscale-tunnel}"
 if [[ $N == 0 ]]; then $K -n default delete deploy anchor --ignore-not-found; exit; fi
 cat <<YAML | $K apply -f -
 apiVersion: apps/v1

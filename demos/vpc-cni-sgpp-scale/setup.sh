@@ -45,31 +45,7 @@ helm --kube-context sgppscale-tunnel upgrade --install karpenter oci://public.ec
   --wait --timeout 5m
 $K apply -f k8s/nodepool.yaml
 
-k8s/anchors.sh "$NODES"
-$K -n default rollout status deploy/anchor --timeout=900s
-
-n=
-for _ in $(seq 60); do
-  # The VPC Resource Controller advertises vpc.amazonaws.com/pod-eni once the
-  # trunk ENI is attached (the has-trunk-attached label is not always set).
-  n=$($K get nodes -l karpenter.sh/nodepool=sgpp \
-    -o jsonpath='{range .items[*]}{.status.allocatable.vpc\.amazonaws\.com/pod-eni}{"\n"}{end}' 2>/dev/null \
-    | awk '$1 > 0' | wc -l | tr -d ' ')
-  [[ $n == "$NODES" ]] && break
-  sleep 10
-done
-[[ $n == "$NODES" ]] || { echo "$n of $NODES test nodes have a trunk ENI after 10 min" >&2; exit 1; }
-
-SG=$(terraform output -raw sgpp_pod_sg_id)
-$K create ns sgpp-scale --dry-run=client -o yaml | $K apply -f -
-cat <<YAML | $K apply -f -
-apiVersion: vpcresources.k8s.aws/v1beta1
-kind: SecurityGroupPolicy
-metadata: { name: sgpp, namespace: sgpp-scale }
-spec:
-  podSelector: { matchLabels: { sgpp: "true" } }
-  securityGroups: { groupIds: [ "$SG" ] }
-YAML
+NODES=$NODES ./nodes-up.sh
 
 {
   echo "## test nodes"

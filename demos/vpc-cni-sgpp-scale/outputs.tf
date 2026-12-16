@@ -5,3 +5,5 @@ output "vpc_id" { value = aws_vpc.this.id }
 output "node_subnet_id" { value = aws_subnet.private[0].id }
 output "node_role_name" { value = aws_iam_role.node.name }
 output "karpenter_role_arn" { value = aws_iam_role.karpenter.arn }
+output "runner_instance_id" { value = aws_instance.runner.id }
+output "runner_bucket" { value = aws_s3_bucket.runner.id }

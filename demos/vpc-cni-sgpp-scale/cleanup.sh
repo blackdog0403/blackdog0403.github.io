@@ -8,7 +8,7 @@
 # terraform destroy removes the rest.
 set -Eeuo pipefail
 cd "$(dirname "$0")"
-K="kubectl --context sgppscale-tunnel"
+K="kubectl --context ${KUBE_CONTEXT:-sgppscale-tunnel}"
 $K -n sgpp-scale delete deploy --all --ignore-not-found --wait=true
 n=
 for _ in $(seq 60); do
