@@ -5,7 +5,8 @@
 #                        runner/on-runner.sh with SSM Run Command (6 h limit)
 #   ./remote.sh status   results/DONE (exit code, once it has ended) and the
 #                        last lines of results/runner.log
-#   ./remote.sh fetch    copy results/ from the bucket
+#   ./remote.sh fetch [dir]  copy results/ from the bucket (to dir, default results)
+# SIZES and ROLLOUTS on start pick a subset of runs (see run-all.sh).
 # The test nodes must be down before start (cleanup.sh); on-runner.sh brings
 # them up and removes them again when it ends, whatever the outcome.
 set -Eeuo pipefail
@@ -27,10 +28,12 @@ start)
   COPYFILE_DISABLE=1 tar czf "$T/demo.tgz" --no-xattrs -C "$T/demo" .
   aws "${A[@]}" s3 cp "$T/demo.tgz" "s3://$BUCKET/demo.tgz" --only-show-errors
   aws "${A[@]}" s3 rm "s3://$BUCKET/results" --recursive --only-show-errors
-  P=$(python3 -c 'import json, sys; b, r = sys.argv[1:]; print(json.dumps({"executionTimeout": ["21600"], "commands": [
+  # SIZES and ROLLOUTS, when set, pass on to run-all.sh
+  SUBSET=$(python3 -c 'import os, shlex; print(" ".join(f"{k}={shlex.quote(os.environ[k])}" for k in ("SIZES", "ROLLOUTS") if k in os.environ))')
+  P=$(python3 -c 'import json, sys; b, r, s = sys.argv[1:]; print(json.dumps({"executionTimeout": ["21600"], "commands": [
     "set -e", "rm -rf /opt/sgpp && mkdir -p /opt/sgpp && cd /opt/sgpp",
     f"aws s3 cp s3://{b}/demo.tgz - --region {r} | tar xzf -",
-    f"AWS_REGION={r} ./runner/on-runner.sh"]}))' "$BUCKET" "$REGION")
+    f"AWS_REGION={r} {s} ./runner/on-runner.sh"]}))' "$BUCKET" "$REGION" "$SUBSET")
   aws "${A[@]}" ssm send-command --instance-ids "$ID" --document-name AWS-RunShellScript \
     --comment "SGPP scale test" --parameters "$P" \
     --output-s3-bucket-name "$BUCKET" --output-s3-key-prefix ssm \
@@ -42,8 +45,9 @@ status)
   aws "${A[@]}" s3 cp "s3://$BUCKET/results/runner.log" - 2>/dev/null | tail -n "${LINES:-20}" || true
   ;;
 fetch)
-  aws "${A[@]}" s3 sync "s3://$BUCKET/results" results --only-show-errors
-  ls results
+  D=${2:-results}
+  aws "${A[@]}" s3 sync "s3://$BUCKET/results" "$D" --only-show-errors
+  ls "$D"
   ;;
 *)
   echo "usage: $0 start|status|fetch" >&2; exit 2

@@ -5,6 +5,7 @@
 tfplan*
 results/
 results-attempt*/
+results-raised-limits/
 # written by remote.sh
 .remote-command-id
 tf-outputs.json

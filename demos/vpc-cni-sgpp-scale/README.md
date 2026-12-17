@@ -93,6 +93,8 @@ To run them from your laptop instead, with `./tunnel.sh` running:
 
 Either way, `run-all.sh` runs, in this order: `sgpp-scale.py scale-<n>-r<1|2> <n>` for 50, 100, 200, 400 and 500 Pods, then `sgpp-rollout.py rollout-400 400` and `sgpp-rollout.py rollout-500 500`. Each run prints its summary. After each run, `cloudtrail.py <label>` starts in the background and waits until 15 minutes after the run before it reads CloudTrail, because CloudTrail delivers events some minutes late. `run-all.sh` ends after the last lookup and prints every `cloudtrail.txt`. When it ends, or stops on an error, it reminds you that the 10 test nodes are still running. You can run `./cleanup.sh` in another terminal as soon as the last measurement has printed its summary, while the last CloudTrail lookup is still waiting: the lookups only read CloudTrail.
 
+To repeat only some runs, set `SIZES` and `ROLLOUTS` (on `remote.sh start` or `run-all.sh`). For example, after an EC2 API throttling limit change, `SIZES="400 500" ROLLOUTS="" ./remote.sh start` runs only the 400 and 500 Pod scale runs, and `./remote.sh fetch results-raised-limits` keeps them apart from the earlier `results/`.
+
 To run one measurement by hand:
 
 ```bash
