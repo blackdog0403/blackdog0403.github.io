@@ -9,7 +9,8 @@
 # A run whose results/<label>/summary.txt exists is skipped, so after a failure
 # the script can be started again and goes on where it stopped.
 # Deployment "sgpp" is left with 500 Pods; cleanup.sh removes it.
-# SIZES and ROLLOUTS choose a subset, e.g. SIZES="400 500" ROLLOUTS="".
+# SIZES and ROLLOUTS choose a subset; an empty value skips that kind,
+# e.g. SIZES="400 500" ROLLOUTS="" or SIZES="" ROLLOUTS="400 500".
 set -Eeuo pipefail
 cd "$(dirname "$0")"
 E=${RESULTS:-results}
@@ -27,7 +28,7 @@ cloudtrail_later() {
 }
 done_already() { [[ -f "$E/$1/summary.txt" ]]; }
 
-for n in ${SIZES:-50 100 200 400 500}; do
+for n in ${SIZES-50 100 200 400 500}; do
   for r in 1 2; do
     done_already "scale-$n-r$r" || python3 sgpp-scale.py "scale-$n-r$r" "$n"
     cloudtrail_later "scale-$n-r$r"
