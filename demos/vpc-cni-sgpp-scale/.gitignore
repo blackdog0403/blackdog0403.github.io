@@ -7,6 +7,7 @@ results/
 results-attempt*/
 results-raised-limits/
 results-raised-limits-rollout/
+results-63-nodes/
 # written by remote.sh
 .remote-command-id
 tf-outputs.json
