@@ -8,6 +8,8 @@ cd "$(dirname "$0")"
 NODES=${NODES:-10}
 K="kubectl --context ${KUBE_CONTEXT:-sgppscale-tunnel}"
 
+# NodePool CPU limit = exactly NODES x 16 vCPU, so Karpenter never launches one more
+$K patch nodepool sgpp --type merge -p "{\"spec\":{\"limits\":{\"cpu\":\"$((NODES * 16))\"}}}"
 k8s/anchors.sh "$NODES"
 $K -n default rollout status deploy/anchor --timeout=900s
 
