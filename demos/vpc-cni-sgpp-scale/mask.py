@@ -1,23 +1,29 @@
 #!/usr/bin/env python3
-"""Copies results/<label> to results-masked/<label> with account IDs and
-eni- / sg- / vpc- / subnet- / i- / ami- IDs replaced by placeholders.
+"""Copies results/<label> to results-masked/<label> with account IDs and AWS
+resource IDs (any <prefix>-<17 hex>, plus the 8-hex eni- / eni-attach- /
+trunk-assoc- / sg- / vpc- / subnet- / i- / ami- form) replaced by placeholders.
 
 Usage: mask.py [<label> ...]   (no label: every run in results/)
 
+RESULTS picks another results folder; its copy goes to <RESULTS>-masked, e.g.
+RESULTS=results-raised-limits writes results-raised-limits-masked/.
 The same real ID always gets the same placeholder (account-1, eni-masked-0001,
-...), across runs and across calls: the mapping is kept in
-results/mask-map.json, which holds the real IDs and stays out of
-results-masked/. Every standalone 12-digit number is treated as an account
-ID. RESULTS overrides results/.
+...), across runs, folders and calls: the mapping is kept in
+results/mask-map.json, which holds the real IDs and is never copied. Every
+12-digit number not inside a longer word (such as a hex container ID) is
+treated as an account ID.
 """
 import json, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RESULTS = os.path.abspath(os.environ.get("RESULTS") or os.path.join(HERE, "results"))
-MASKED = os.path.join(os.path.dirname(RESULTS), "results-masked")
-MAP = os.path.join(RESULTS, "mask-map.json")
-ACCOUNT = re.compile(r"(?<!\d)\d{12}(?!\d)")
-RESOURCE = re.compile(r"\b(eni|sg|vpc|subnet|i|ami)-(?:[0-9a-f]{17}|[0-9a-f]{8})\b")
+MASKED = RESULTS + "-masked"
+MAP = os.path.join(HERE, "results", "mask-map.json")
+ACCOUNT = re.compile(r"(?<![0-9A-Za-z])\d{12}(?![0-9A-Za-z])")
+# Any <prefix>-<17 hex> ID (eni-perm-, tgw-attach-, ...), and the short 8-hex form for known prefixes.
+RESOURCE = re.compile(
+    r"\b([a-z]+(?:-[a-z]+)*)-[0-9a-f]{17}\b"
+    r"|\b(eni-attach|trunk-assoc|eni|sg|vpc|subnet|i|ami)-[0-9a-f]{8}\b")
 
 mapping = json.load(open(MAP)) if os.path.exists(MAP) else {}
 
@@ -31,7 +37,7 @@ def placeholder(kind, real):
 
 
 def mask(text):
-    text = RESOURCE.sub(lambda m: placeholder(m.group(1), m.group(0)), text)
+    text = RESOURCE.sub(lambda m: placeholder(m.group(1) or m.group(2), m.group(0)), text)
     return ACCOUNT.sub(lambda m: placeholder("account", m.group(0)), text)
 
 
