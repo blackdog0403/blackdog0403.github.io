@@ -7,7 +7,8 @@
 #                        last lines of results/runner.log
 #   ./remote.sh fetch [dir]  copy results/ from the bucket (to dir, default results)
 # SIZES and ROLLOUTS on start pick a subset of runs (see run-all.sh); NODES
-# sets the number of test nodes (default 10).
+# sets the number of test nodes (default 10) and INSTANCE_TYPES their types
+# (default m6i.4xlarge, see nodes-up.sh).
 # The test nodes must be down before start (cleanup.sh); on-runner.sh brings
 # them up and removes them again when it ends, whatever the outcome.
 set -Eeuo pipefail
@@ -30,7 +31,7 @@ start)
   aws "${A[@]}" s3 cp "$T/demo.tgz" "s3://$BUCKET/demo.tgz" --only-show-errors
   aws "${A[@]}" s3 rm "s3://$BUCKET/results" --recursive --only-show-errors
   # NODES, SIZES and ROLLOUTS, when set, pass on to nodes-up.sh and run-all.sh
-  SUBSET=$(python3 -c 'import os, shlex; print(" ".join(f"{k}={shlex.quote(os.environ[k])}" for k in ("NODES", "SIZES", "ROLLOUTS") if k in os.environ))')
+  SUBSET=$(python3 -c 'import os, shlex; print(" ".join(f"{k}={shlex.quote(os.environ[k])}" for k in ("NODES", "INSTANCE_TYPES", "SIZES", "ROLLOUTS") if k in os.environ))')
   P=$(python3 -c 'import json, sys; b, r, s = sys.argv[1:]; print(json.dumps({"executionTimeout": ["21600"], "commands": [
     "set -e", "rm -rf /opt/sgpp && mkdir -p /opt/sgpp && cd /opt/sgpp",
     f"aws s3 cp s3://{b}/demo.tgz - --region {r} | tar xzf -",
