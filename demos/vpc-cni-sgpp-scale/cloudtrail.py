@@ -5,7 +5,7 @@ Usage: cloudtrail.py <label>
 
 Reads results/<label>/run.json and looks up, with the read-only CloudTrail
 LookupEvents API, the events below from 5 seconds before the run's start to
-2 minutes after its end (so a rollout's late branch ENI deletes are included). CloudTrail delivers events some minutes late, so it
+its end. CloudTrail delivers events some minutes late, so it
 first sleeps until CT_DELAY seconds (default 900) after the run's end. Keeps
 only events from the cluster IAM role (terraform output cluster_role_name),
 which the VPC Resource Controller uses.
@@ -23,11 +23,16 @@ from collections import Counter, defaultdict
 
 from sgpplib import AWS, RESULTS, iso, parse_time, run, tf_output
 
-EVENTS = ["CreateNetworkInterface", "AssociateTrunkInterface", "DeleteNetworkInterface",
-          "DisassociateTrunkInterface"]
+# The controller calls these with the cluster role, so they land in this account's CloudTrail.
+# AssociateTrunkInterface and DisassociateTrunkInterface go through its instance client (the account
+# EKS runs it in, after CreateNetworkInterfacePermission grants that account INSTANCE-ATTACH), so
+# this account's CloudTrail never shows them.
+EVENTS = ["CreateNetworkInterface", "CreateNetworkInterfacePermission", "DeleteNetworkInterface"]
 # Pod start goes through these two; peak rate and first throttling are taken from them inside the run.
-START_PATH = {"CreateNetworkInterface", "AssociateTrunkInterface"}
-START_MARGIN, END_MARGIN = 5, 120
+START_PATH = {"CreateNetworkInterface", "CreateNetworkInterfacePermission"}
+# The window ends with the run: the next run starts at least MIN_GAP (90 s) later, and a rollout
+# run waits for its own branch ENI deletes before it ends.
+START_MARGIN, END_MARGIN = 5, 1
 CALL_GAP = 0.6  # LookupEvents allows 2 requests per second per account and Region
 
 
@@ -131,7 +136,7 @@ lines += [f"| {n} | {sum(calls[n].values())} | {sum(errors[n].values())} | {thro
           f"{max((c for sec, c in calls[n].items() if in_run(sec)), default=0) if n in START_PATH else '-'} |"
           for n in EVENTS]
 lines += ["", "error codes: " + (", ".join(f"{n} {c}: {k}" for (n, c), k in sorted(codes.items())) or "none"),
-          "first throttling error during the run (CreateNetworkInterface, AssociateTrunkInterface): "
+          "first throttling error during the run (CreateNetworkInterface, CreateNetworkInterfacePermission): "
           + (f"{first['time']} ({first['name']} {first['errorCode']}, "
              f"{max(0.0, parse_time(first['time']) - run_start):.0f} s after start)" if first else "none"),
           f"events from other callers, not kept: {sum(dropped.values())}"]
