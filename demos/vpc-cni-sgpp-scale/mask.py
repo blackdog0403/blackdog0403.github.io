@@ -25,7 +25,10 @@ RESOURCE = re.compile(
     r"\b([a-z]+(?:-[a-z]+)*)-[0-9a-f]{17}\b"
     r"|\b(eni-attach|trunk-assoc|eni|sg|vpc|subnet|i|ami)-[0-9a-f]{8}\b")
 
-mapping = json.load(open(MAP)) if os.path.exists(MAP) else {}
+mapping = {}
+if os.path.exists(MAP):
+    with open(MAP) as fh:
+        mapping = json.load(fh)
 
 
 def placeholder(kind, real):
