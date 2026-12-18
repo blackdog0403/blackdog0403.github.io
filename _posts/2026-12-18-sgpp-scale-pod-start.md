@@ -2,7 +2,7 @@
 layout: report
 title: "Security groups for Pods at scale: EC2 API limits and branch ENIs per node"
 title_ko: "Pod 보안 그룹으로 Pod 수백 개를 한 번에 띄울 때: EC2 API 제한과 노드당 branch ENI"
-date: 2026-12-18 18:00:00 +0900
+date: 2026-12-18 14:00:00 +0900
 categories: networking
 # Post list icon, see _data/post-icons.yml.
 icon: amazon-eks
