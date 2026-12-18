@@ -168,7 +168,7 @@ Approximate on-demand prices in Seoul (`ap-northeast-2`). Check the prices for y
 | Item | About |
 |---|---|
 | 10 × `m6i.4xlarge` ($0.944/h each) | $9.44/h |
-| EKS control plane, `t3.large` system node, `t3.small` runner, NAT gateway | $0.33/h, plus NAT data processing |
+| EKS control plane, `t3.large` system node, `t3.small` runner, NAT gateway | about $0.30/h (with the NAT public IPv4 address and EBS), plus NAT data processing |
 | Total while the test nodes run | $9.7/h |
 | With `NODES=63` (63 × `c6i.4xlarge`, $0.768/h each, what Karpenter picked from the wider `INSTANCE_TYPES` list) | about $48/h for the nodes |
 

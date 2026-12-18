@@ -462,7 +462,7 @@ error codes: DeleteNetworkInterface Client.RequestLimitExceeded: 491</code></pre
 
 <section class="sec" id="en-code"><header class="sec-head"><h2>Test code</h2></header><div class="prose">
 <p>The Terraform configuration and scripts that produced these results are in the blog repository under <a href="https://github.com/blackdog0403/blackdog0403.github.io/tree/master/demos/vpc-cni-sgpp-scale" target="_blank" rel="noopener">demos/vpc-cni-sgpp-scale</a>. Each run writes a folder named after its label, for example <code>scale-500-r1</code> for 500 Pods at once on 10 nodes, 1st run, or <code>rollout-500</code> for the rollout restart of 500 Pods. The runs load the account's EC2 API limits, so use a test account.</p>
-<p>They create billable resources. The EKS control plane, the t3.large system node, the t3.small runner and the NAT gateway cost about $0.33/h; 10 × m6i.4xlarge add $9.44/h, and 63 × c6i.4xlarge about $48/h (Seoul on-demand prices). The full 10-node set takes about 2.5 hours of measurements. When you are done, follow the Cleanup section of the README: delete the test Pods and nodes first so the controller removes their branch ENIs, then remove the rest.</p>
+<p>They create billable resources. The EKS control plane, the t3.large system node, the t3.small runner and the NAT gateway cost about $0.30/h; 10 × m6i.4xlarge add $9.44/h, and 63 × c6i.4xlarge about $48/h (Seoul on-demand prices). The full 10-node set takes about 2.5 hours of measurements. When you are done, follow the Cleanup section of the README: delete the test Pods and nodes first so the controller removes their branch ENIs, then remove the rest.</p>
 </div></section>
 
 <section class="sec" id="en-refs"><header class="sec-head"><h2>References</h2></header><div class="prose">
@@ -703,7 +703,7 @@ error codes: DeleteNetworkInterface Client.RequestLimitExceeded: 491</code></pre
 
 <section class="sec" id="ko-code"><header class="sec-head"><h2>테스트 코드</h2></header><div class="prose">
 <p>이 결과를 만든 Terraform 코드와 스크립트는 블로그 저장소의 <a href="https://github.com/blackdog0403/blackdog0403.github.io/tree/master/demos/vpc-cni-sgpp-scale" target="_blank" rel="noopener">demos/vpc-cni-sgpp-scale</a>에 올려 두었습니다. 실행마다 레이블 이름으로 폴더가 생기는데, 예를 들어 노드 10대에 Pod 500개를 한 번에 띄운 1회차는 <code>scale-500-r1</code>, Pod 500개 rollout restart는 <code>rollout-500</code>입니다. 실행하면 계정의 EC2 API 제한에 부하가 가니 꼭 테스트 계정에서 돌려 주세요.</p>
-<p>비용이 드는 리소스를 만든다는 점도 참고해 주세요. EKS 컨트롤 플레인, t3.large 시스템 노드, t3.small 러너, NAT 게이트웨이가 시간당 약 $0.33이고, m6i.4xlarge 10대를 띄우면 시간당 $9.44, c6i.4xlarge 63대면 시간당 약 $48가 더 듭니다(서울 온디맨드 요금). 노드 10대 측정 전체는 2.5시간쯤 걸립니다. 다 끝나면 README의 Cleanup 절차를 따라 주세요. 테스트 Pod와 노드를 먼저 지워서 컨트롤러가 branch ENI를 정리하게 한 다음, 나머지를 지우면 됩니다.</p>
+<p>비용이 드는 리소스를 만든다는 점도 참고해 주세요. EKS 컨트롤 플레인, t3.large 시스템 노드, t3.small 러너, NAT 게이트웨이가 시간당 약 $0.30이고, m6i.4xlarge 10대를 띄우면 시간당 $9.44, c6i.4xlarge 63대면 시간당 약 $48가 더 듭니다(서울 온디맨드 요금). 노드 10대 측정 전체는 2.5시간쯤 걸립니다. 다 끝나면 README의 Cleanup 절차를 따라 주세요. 테스트 Pod와 노드를 먼저 지워서 컨트롤러가 branch ENI를 정리하게 한 다음, 나머지를 지우면 됩니다.</p>
 </div></section>
 
 <section class="sec" id="ko-refs"><header class="sec-head"><h2>참고 자료</h2></header><div class="prose">
