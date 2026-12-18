@@ -458,6 +458,16 @@ error codes: DeleteNetworkInterface Client.RequestLimitExceeded: 491</code></pre
 </div></section>
 
 <section class="sec" id="en-s8"><header class="sec-head"><p class="eyebrow">07</p><h2>When to apply it and what to check first</h2></header><div class="prose">
+<p>In this test Pods waited for their branch ENI for two reasons: EC2 API throttling, and the per-node branch ENI limit, which has nothing to do with throttling. Table 7 shows what worked for each.</p>
+<div class="scroll"><table class="results">
+<thead><tr><th>Why Pods waited</th><th>What I did</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td><code>CreateNetworkInterface</code> and <code>CreateNetworkInterfacePermission</code> throttled when 400 to 500 Pods started at once</td><td>Raised both limits through AWS Support (100 / 5 → 110 / 15, 50 / 5 → 60 / 15)</td><td>No throttling; all 500 Pods had their branch ENI within 23 s</td></tr>
+<tr><td>During the rollout restart, the limit of 54 branch ENIs per node, which counts ENIs in cooldown</td><td>Spread the 500 Pods over 63 nodes instead of 10 (7 to 8 per node)</td><td>No Pod waited more than 18 s; rollout in 61.8 s (332.1 s on 10 nodes)</td></tr>
+<tr><td><code>DeleteNetworkInterface</code> throttling that the second fix brought</td><td>Left its limit as is</td><td>491 of 993 calls throttled; Pod start not delayed</td></tr>
+</tbody>
+</table></div>
+<p class="cap"><b>Table 7.</b> What worked for each reason Pods waited in this test. Limits as in Table 1, results from Tables 4, 5 and 6.</p>
 <p>If you plan to start many Pods with Pod security groups at once, check these first. Each result below holds only for the setup of this test.</p>
 <ul>
 <li><b>Pods started at once, per account and Region, against the API limits.</b> In this test, at 100 / 5 for <code>CreateNetworkInterface</code> and 50 / 5 for <code>CreateNetworkInterfacePermission</code>, 200 Pods at once lost only seconds, and 400 or 500 at once left some Pods waiting 18 to 27 minutes. The EC2 docs say the limits apply per account, per Region and per API, so other clusters and tools in the same account and Region draw from the same buckets. Check your values in Service Quotas, and ask AWS Support to raise them if you need to.</li>
@@ -717,6 +727,16 @@ error codes: DeleteNetworkInterface Client.RequestLimitExceeded: 491</code></pre
 </div></section>
 
 <section class="sec" id="ko-s8"><header class="sec-head"><p class="eyebrow">07</p><h2>적용 조건과 미리 확인할 점</h2></header><div class="prose">
+<p>이번 테스트에서 Pod가 branch ENI를 기다린 원인은 두 가지였습니다. 하나는 EC2 API throttling이고, 다른 하나는 throttling과 상관없는 노드당 branch ENI 한도입니다. 원인마다 효과가 있었던 방법은 표 7과 같습니다.</p>
+<div class="scroll"><table class="results">
+<thead><tr><th>기다린 원인</th><th>이번 테스트에서 한 일</th><th>결과</th></tr></thead>
+<tbody>
+<tr><td>Pod 400~500개를 한 번에 띄울 때 <code>CreateNetworkInterface</code>와 <code>CreateNetworkInterfacePermission</code> throttling</td><td>AWS Support로 두 API 제한 상향(100 / 5 → 110 / 15, 50 / 5 → 60 / 15)</td><td>throttling 0건, Pod 500개 모두 23초 안에 branch ENI 받음</td></tr>
+<tr><td>rollout restart 중 노드당 branch ENI 54개 한도(cooldown 중인 ENI 포함)</td><td>Pod 500개를 노드 10대 대신 63대에 나눔(노드당 7~8개)</td><td>18초 넘게 기다린 Pod 없음, rollout 61.8초(노드 10대는 332.1초)</td></tr>
+<tr><td>위 방법으로 새로 생긴 <code>DeleteNetworkInterface</code> throttling</td><td>제한은 그대로 둠</td><td>993건 중 491건 throttling, Pod 시작은 늦어지지 않음</td></tr>
+</tbody>
+</table></div>
+<p class="cap"><b>표 7.</b> 기다린 원인별로 이번 테스트에서 효과가 있었던 방법. 제한 값은 표 1, 결과는 표 4·5·6 기준</p>
 <p>Pod 보안 그룹이 붙은 Pod를 한꺼번에 많이 띄울 계획이라면 아래를 먼저 확인해 보세요. 각 결과는 이번 테스트의 구성에서만 확인한 것입니다.</p>
 <ul>
 <li><b>계정·리전별로 한 번에 뜨는 Pod 수와 API 제한.</b> 이번 테스트에서 <code>CreateNetworkInterface</code> 100 / 5, <code>CreateNetworkInterfacePermission</code> 50 / 5일 때 Pod 200개를 한 번에 띄우면 몇 초 손해에 그쳤고, 400개나 500개를 한 번에 띄우면 일부 Pod가 18~27분을 기다렸습니다. EC2 문서에 따르면 이 제한은 계정별, 리전별, API별로 걸리기 때문에, 같은 계정·같은 리전의 다른 클러스터나 도구도 같은 버킷을 나눠 씁니다. Service Quotas에서 값을 확인하고, 필요하면 AWS Support에 상향을 요청하세요.</li>
