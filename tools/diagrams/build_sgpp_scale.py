@@ -283,17 +283,30 @@ WAIT_DEFAULT = {  # results-masked/scale-500-r1
 WAIT_RAISED = {  # results-raised-limits-masked/scale-500-r1
     1: 28, 2: 36, 3: 29, 4: 30, 5: 32, 6: 30, 7: 29, 8: 31, 9: 31, 10: 30, 11: 28, 12: 31, 13: 30, 14: 31, 15: 27,
     16: 15, 17: 15, 18: 8, 19: 4, 20: 2, 21: 1, 22: 1, 23: 1}
-# Figure 5: branch ENIs in the VPC every 10 s during the rollout restart of 500 Pods, raised limits.
+# Figure 5: branch ENIs in the VPC every 10 s during the rollout restart of 500 Pods, raised limits, as
+# (seconds after the restart, new Pods that had their branch ENI, all branch ENIs). All ENIs from branch-enis.csv;
+# new Pods = rows of pods.csv whose eni_seen (the runner saw the annotation) is at or before the sample.
 ENIS_10 = [  # results-raised-limits-rollout-masked/rollout-500, 10 nodes
-    (-3.0, 500), (7.0, 529), (17.0, 562), (27.0, 562), (37.0, 562), (47.0, 562), (57.0, 562), (67.0, 540),
-    (77.0, 555), (87.0, 554), (97.0, 535), (107.0, 508), (117.0, 495), (127.0, 495), (137.0, 541), (147.0, 530),
-    (157.0, 513), (167.0, 484), (177.0, 459), (187.0, 458), (197.0, 519), (207.0, 561), (217.0, 535), (227.0, 528),
-    (237.0, 518), (247.0, 515), (257.0, 526), (267.0, 537), (277.0, 485), (287.0, 469), (297.0, 464), (307.0, 464),
-    (317.0, 466), (327.0, 499), (335.5, 500)]
+    (-3.0, 0, 500), (7.0, 7, 529), (17.0, 62, 562), (27.0, 62, 562), (37.0, 62, 562), (47.0, 62, 562),
+    (57.0, 62, 562), (67.0, 62, 540), (77.0, 117, 555), (87.0, 179, 554), (97.0, 182, 535), (107.0, 182, 508),
+    (117.0, 182, 495), (127.0, 182, 495), (137.0, 225, 541), (147.0, 256, 530), (157.0, 265, 513), (167.0, 265, 484),
+    (177.0, 265, 459), (187.0, 265, 458), (197.0, 317, 519), (207.0, 389, 561), (217.0, 405, 535), (227.0, 405, 528),
+    (237.0, 405, 518), (247.0, 405, 515), (257.0, 415, 526), (267.0, 447, 537), (277.0, 464, 485), (287.0, 464, 469),
+    (297.0, 464, 464), (307.0, 464, 464), (317.0, 464, 466), (327.0, 497, 499), (335.5, 500, 500)]
 ENIS_63 = [  # results-63-nodes-masked/rollout-500, 63 nodes
-    (-3.0, 500), (7.0, 528), (17.0, 666), (27.0, 753), (37.0, 871), (47.0, 951), (57.0, 1001), (67.0, 986),
-    (77.0, 965), (87.0, 902), (97.0, 788), (107.0, 736), (117.0, 691), (127.0, 636), (137.0, 583), (147.0, 538),
-    (157.0, 503), (167.0, 500), (170.8, 500)]
+    (-3.0, 0, 500), (7.0, 7, 528), (17.0, 141, 666), (27.0, 246, 753), (37.0, 340, 871), (47.0, 433, 951),
+    (57.0, 498, 1001), (67.0, 500, 986), (77.0, 500, 965), (87.0, 500, 902), (97.0, 500, 788), (107.0, 500, 736),
+    (117.0, 500, 691), (127.0, 500, 636), (137.0, 500, 583), (147.0, 500, 538), (157.0, 500, 503), (167.0, 500, 500),
+    (170.8, 500, 500)]
+ENI_PANELS = [
+    dict(title=("10 nodes, 50 Pods per node", "노드 10대, 노드당 Pod 50개"), pts=ENIS_10, peak=(17, 562), back=333.5,
+         peak_note=("peak 562: 62 new + 500 other", "최대 562개: 새 Pod 62 + 그 밖 500"),
+         back_note=("500 at 333.5 s", "333.5초에 500개"),
+         steps_note=("new Pods' ENIs: 62 → 182 → 265 → 405 → 500", "새 Pod의 ENI: 62 → 182 → 265 → 405 → 500")),
+    dict(title=("63 nodes, 7 to 8 Pods per node", "노드 63대, 노드당 Pod 7~8개"), pts=ENIS_63, peak=(57, 1001), back=168.8,
+         peak_note=("peak 1001: 498 new + 503 other", "최대 1001개: 새 Pod 498 + 그 밖 503"),
+         back_note=("500 at 168.8 s", "168.8초에 500개"), steps_note=None),
+]
 
 FIG3_LABEL = ("Figure 3. Share of Pods that had a branch ENI, by seconds since Pod creation on a log axis, for 500 Pods "
               "started at once on 10 nodes. With the default limits 475 Pods (95%) had one within 80 seconds and the "
@@ -301,12 +314,15 @@ FIG3_LABEL = ("Figure 3. Share of Pods that had a branch ENI, by seconds since P
               "그림 3. 노드 10대에 Pod 500개를 한 번에 띄웠을 때, Pod 생성부터 경과 시간(로그 축)별로 branch ENI를 받은 "
               "Pod 비율. 기본 제한에서는 475개(95%)가 80초 안에 받았고 나머지 25개는 1625~1645초를 기다렸습니다. 제한을 "
               "올린 뒤에는 500개 모두 23초 안에 받았습니다")
-FIG5_LABEL = ("Figure 5. Branch ENIs in the VPC during the rollout restart of 500 Pods with the raised limits, sampled "
-              "every 10 seconds. On 10 nodes they peaked at 562 and were back to 500 after 333.5 seconds. On 63 nodes "
-              "they peaked at 1001, about twice the Pod count, and were back to 500 after 168.8 seconds",
-              "그림 5. 제한을 올린 뒤 Pod 500개 rollout restart 중 VPC의 branch ENI 수(10초 간격). 노드 10대에서는 최대 "
-              "562개였고 333.5초 뒤에 500개로 돌아왔습니다. 노드 63대에서는 Pod 수의 두 배쯤인 1001개까지 늘었다가 "
-              "168.8초 뒤에 500개로 돌아왔습니다")
+FIG5_LABEL = ("Figure 5. Branch ENIs in the VPC during the rollout restart of 500 Pods with the raised limits, every "
+              "10 seconds, split into the new Pods' ENIs and all others. On 10 nodes the new Pods had 62 for about a "
+              "minute and then got the rest in steps; the total peaked at 562 and was back to 500 after 333.5 seconds. "
+              "On 63 nodes 498 new Pods had theirs within 57 seconds while the old ENIs were still there, so the total "
+              "peaked at 1001 and was back to 500 after 168.8 seconds",
+              "그림 5. 제한을 올린 뒤 Pod 500개 rollout restart 중 VPC의 branch ENI 수를 새 Pod의 것과 그 밖의 것으로 "
+              "나눈 그래프(10초 간격). 노드 10대에서는 새 Pod가 약 1분 동안 62개만 받았고 나머지는 계단식으로 받았습니다. "
+              "전체는 최대 562개였고 333.5초 뒤에 500개로 돌아왔습니다. 노드 63대에서는 이전 ENI가 남아 있는 동안 새 Pod "
+              "498개가 57초 안에 받아 전체가 1001개까지 늘었고, 168.8초 뒤에 500개로 돌아왔습니다")
 
 
 def series_key(x, y, cls, en, ko):
@@ -363,34 +379,56 @@ def wait_chart(w, x0, x1, y0, y1, xticks, narrow):
     return svg(w, h, s, *FIG3_LABEL, cls="bdk-narrow" if narrow else "bdk-wide")
 
 
-def eni_chart(w, x0, x1, y0, y1, xticks, narrow):
+def band(pts, X, Y, lower, upper, cls):
+    """Filled band between two columns of (t, new, total) samples."""
+    top = [f"{X(r[0]):.1f},{Y(upper(r)):.1f}" for r in pts]
+    bottom = [f"{X(r[0]):.1f},{Y(lower(r)):.1f}" for r in reversed(pts)]
+    return f'<path d="M{" L".join(top + bottom)} Z" class="k-area-{cls}"/>'
+
+
+def eni_chart(w, x0, x1, ph, xticks, narrow):
     X = lambda v: x0 + max(v, 0) / 340 * (x1 - x0)
-    Y = lambda n: y1 - n / 1100 * (y1 - y0)
-    s = ""
-    if narrow:
-        s += series_key(12, 18, "s2", "10 nodes, 50 Pods per node", "노드 10대, 노드당 Pod 50개")
-        s += series_key(12, 40, "s1", "63 nodes, 7 to 8 Pods per node", "노드 63대, 노드당 Pod 7~8개")
-    else:
-        s += series_key(12, 20, "s2", "10 nodes, 50 Pods per node", "노드 10대, 노드당 Pod 50개")
-        s += series_key(300, 20, "s1", "63 nodes, 7 to 8 Pods per node", "노드 63대, 노드당 Pod 7~8개")
-    for n in (0, 250, 500, 750, 1000):
-        s += kit.line(x0, Y(n), x1, Y(n)) + t(x0 - 6, Y(n) + 4, f"{n}", None, 12, 400, "muted", "end")
-    for v in xticks:
-        s += kit.line(X(v), y0, X(v), y1) + t(X(v), y1 + 18, f"{v}", None, 12, 400, "muted", "middle")
-    s += t(x0 + (x1 - x0) / 2, y1 + 38, "seconds after the rollout restart", "rollout restart 후 경과 시간(초)",
-           12, 400, "muted", "middle")
-    s += path(f"M{x0},{Y(500):.1f} L{x1},{Y(500):.1f}", "plain", "none")
-    if narrow:
-        s += t(x0 + 4, Y(500) + 16, "500 Pods", "Pod 500개", 12, 400, "muted")
-    else:
-        s += t(x1, Y(500) - 6, "500 Pods", "Pod 500개", 12, 400, "muted", "end")
-    for pts, cls in ((ENIS_10, "s2"), (ENIS_63, "s1")):
-        s += path("M" + " L".join(f"{X(a):.1f},{Y(b):.1f}" for a, b in pts), "plain", "none").replace("k-p-plain", f"k-p-{cls}")
-    s += dot(X(57), Y(1001), "s1") + t(X(57) + 8, Y(1001) - 6, "peak 1001", "최대 1001개", 12, 700, "ink")
-    s += dot(X(168.8), Y(500), "s1") + t(X(168.8), Y(500) + 22, "500 at 168.8 s", "168.8초에 500개", 12, 700, "ink", "middle")
-    s += dot(X(17), Y(562), "s2") + t(X(17) - 4, Y(562) - 10, "peak 562", "최대 562개", 12, 700, "ink")
-    s += dot(X(333.5), Y(500), "s2") + t(X(333.5), Y(500) + 22, "333.5 s", "333.5초", 12, 700, "ink", "end")
-    return svg(w, y1 + 50, s, *FIG5_LABEL, cls="bdk-narrow" if narrow else "bdk-wide")
+    keys = [(12, 18), (12, 40), (12, 62)] if narrow else [(12, 20), (250, 20), (580, 20)]
+    s = series_key(*keys[0], "s1", "branch ENIs of the new Pods", "새 Pod의 branch ENI")
+    s += series_key(*keys[1], "s2", "all other branch ENIs (old Pods, in cooldown, etc.)",
+                    "그 밖의 branch ENI(이전 Pod, cooldown 중 등)")
+    kx, ky = keys[2]
+    s += path(f"M{kx},{ky - 4} L{kx + 28},{ky - 4}", "plain", "none") + t(kx + 36, ky, "Pod count (500)", "Pod 수(500개)",
+                                                                          12, 400, "ink")
+    y0 = 98 if narrow else 64
+    for p in ENI_PANELS:
+        y1 = y0 + ph
+        Y = lambda n, y1=y1: y1 - n / 1200 * ph
+        s += t(x0, y0 - 12, *p["title"], 13, 700, "ink")
+        for n in (0, 500, 1000):
+            s += kit.line(x0, Y(n), x1, Y(n)) + t(x0 - 6, Y(n) + 4, f"{n}", None, 12, 400, "muted", "end")
+        for v in xticks:
+            s += kit.line(X(v), y0, X(v), y1) + t(X(v), y1 + 18, f"{v}", None, 12, 400, "muted", "middle")
+        s += band(p["pts"], X, Y, lambda r: 0, lambda r: r[1], "s1") + band(p["pts"], X, Y, lambda r: r[1], lambda r: r[2], "s2")
+        s += path(f"M{x0},{Y(500):.1f} L{x1},{Y(500):.1f}", "plain", "none")
+        (pt, pn), back = p["peak"], p["back"]
+        s += dot(X(pt), Y(pn), "s2") + dot(X(back), Y(500), "s1")
+        notes = [(p["peak_note"], "s2", 700), (p["back_note"], "s1", 700)]
+        if p["steps_note"]:
+            notes.append((p["steps_note"], "s1", 400))
+        if narrow:  # no room in the plot: the marked points become a list under it
+            for i, (note, cls, weight) in enumerate(notes):
+                y = y1 + 40 + i * 20
+                s += dot(18, y - 4, cls) + t(30, y, *note, 12, weight, "ink")
+            y0 = y1 + 40 + len(notes) * 20 + 30
+        else:
+            s += t(X(pt) + 10, Y(pn) - 10, *p["peak_note"], 12, 700, "ink")
+            if X(back) > (x0 + x1) / 2:
+                s += t(X(back) - 8, Y(500) - 16, *p["back_note"], 12, 700, "ink", "end")
+            else:
+                s += t(X(back) + 10, Y(500) - 10, *p["back_note"], 12, 700, "ink")
+            if p["steps_note"]:
+                s += t(x0 + 8, Y(860), *p["steps_note"], 12, 400, "ink")
+            y0 = y1 + 66
+    yb = y0 - (30 if narrow else 66)
+    s += t(x0 + (x1 - x0) / 2, yb + (0 if narrow else 38), "seconds after the rollout restart",
+           "rollout restart 후 경과 시간(초)", 12, 400, "muted", "middle")
+    return svg(w, yb + (14 if narrow else 50), s, *FIG5_LABEL, cls="bdk-narrow" if narrow else "bdk-wide")
 
 
 def wait_wide():
@@ -402,11 +440,11 @@ def wait_narrow():
 
 
 def eni_wide():
-    return eni_chart(820, 64, 790, 52, 300, [0, 60, 120, 180, 240, 300], False)
+    return eni_chart(820, 64, 790, 170, [0, 60, 120, 180, 240, 300], False)
 
 
 def eni_narrow():
-    return eni_chart(360, 48, 344, 72, 290, [0, 60, 120, 180, 240, 300], True)
+    return eni_chart(360, 44, 344, 150, [0, 60, 120, 180, 240, 300], True)
 
 
 # ============================================================================ Figure 4, rollout restart

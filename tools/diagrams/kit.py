@@ -290,6 +290,8 @@ svg.bdk{{display:block;width:100%;height:auto}}
 .bdk .k-pill{{fill:var(--k-card);stroke:var(--k-accent);stroke-width:1.5}}
 .bdk .k-p-s1{{fill:none;stroke:var(--k-s1);stroke-width:2;stroke-linejoin:round}}
 .bdk .k-p-s2{{fill:none;stroke:var(--k-s2);stroke-width:2;stroke-linejoin:round}}
+.bdk .k-area-s1{{fill:var(--k-s1);stroke:var(--k-card);stroke-width:2;stroke-linejoin:round}}
+.bdk .k-area-s2{{fill:var(--k-s2);stroke:var(--k-card);stroke-width:2;stroke-linejoin:round}}
 .bdk .k-fill-s1{{fill:var(--k-s1);stroke:var(--k-card);stroke-width:2}} .bdk .k-fill-s2{{fill:var(--k-s2);stroke:var(--k-card);stroke-width:2}}html[data-lang="ko"] .bdk .l-en,html:not([data-lang="ko"]) .bdk .l-ko{{display:none}}
 .bdk-resp{{container-type:inline-size}}
 .bdk-resp>svg.bdk-narrow{{display:none}}
