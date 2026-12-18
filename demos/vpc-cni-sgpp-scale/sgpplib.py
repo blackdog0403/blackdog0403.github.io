@@ -51,7 +51,8 @@ def tf_output(name):
     """terraform output, or tf-outputs.json where there is no Terraform state (the runner instance)."""
     saved = os.path.join(HERE, "tf-outputs.json")
     if os.path.exists(saved):
-        return json.load(open(saved))[name]["value"]
+        with open(saved) as fh:
+            return json.load(fh)[name]["value"]
     return run(["terraform", f"-chdir={HERE}", "output", "-raw", name]).strip()
 
 
