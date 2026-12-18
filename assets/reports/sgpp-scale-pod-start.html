@@ -242,14 +242,14 @@ html[data-lang="ko"] .bdk .l-en,html:not([data-lang="ko"]) .bdk .l-ko{display:no
 <div class="l-en" lang="en">
 
 <section class="sec" id="en-intro"><header class="sec-head"><h2>Why I tested this</h2></header><div class="prose">
-<p>Some platform teams use 16 vCPU (4xlarge) nodes as their smallest size and run JVM services on them. Once the DaemonSets are counted, such a node often fits only 7 or 8 Pods. Add security groups for Pods, and a large deploy or scale-out can start hundreds of Pods at the same moment, each needing its own network interface.</p>
+<p>If each JVM service Pod requests 2 vCPU and 3 GiB, a 16 vCPU (4xlarge) node fits only 7 or 8 of them once the DaemonSets are counted. Add security groups for Pods, and a large deploy or scale-out can start hundreds of Pods at the same moment, each needing its own network interface.</p>
 <p>The <a href="https://docs.aws.amazon.com/eks/latest/userguide/security-groups-for-pods.html" target="_blank" rel="noopener">EKS user guide</a> explains how security groups for Pods work and points to the per-instance branch ENI limits. It also says the feature "might lead to higher Pod startup latency for Pods with high churn", due to rate limiting in the resource controller. It does not say how many Pods can start at once before they wait, which EC2 API limits come into play, or how long the wait gets. So I measured it. I checked five questions:</p>
 <ul>
 <li>How many Pods with a Pod security group can start at once before they wait? (50, 100, 200, 400 and 500 Pods at once on 10 nodes, default limits)</li>
 <li>Which API is throttled first, and how soon? (the same runs, from CloudTrail)</li>
 <li>What changes when the account's EC2 API limits are raised? (400 and 500 Pods at once on 10 nodes, raised limits)</li>
 <li>Why does a rollout restart still wait, and why does it depend on how many Pods share a node? (rollout restart of 400 and 500 Pods on 10 nodes, before and after the raise)</li>
-<li>What happens at a realistic density of 7 to 8 Pods per 16 vCPU node? (500 Pods at once on 63 nodes, and a rollout restart of 500 Pods on 63 nodes)</li>
+<li>What happens with 7 to 8 Pods per 16 vCPU node, as with the 2 vCPU Pods above? (500 Pods at once on 63 nodes, and a rollout restart of 500 Pods on 63 nodes)</li>
 </ul>
 <p>This should help if you plan large deploys with security groups for Pods, or if Pods with a Pod security group sometimes take minutes to start and you can't see why. The <a href="#en-code">test code</a> is linked at the end.</p>
 </div></section>
@@ -483,14 +483,14 @@ error codes: DeleteNetworkInterface Client.RequestLimitExceeded: 491</code></pre
 <div class="l-ko" lang="ko">
 
 <section class="sec" id="ko-intro"><header class="sec-head"><h2>이 글을 쓰게 된 이유</h2></header><div class="prose">
-<p>16 vCPU(4xlarge) 노드를 가장 작은 노드 크기로 정해 두고 JVM 서비스를 올리는 플랫폼 팀이 꽤 있는데요, DaemonSet까지 계산하면 노드 하나에 Pod가 7~8개밖에 안 들어가는 경우가 많습니다. 여기에 Pod 보안 그룹까지 쓰면, 큰 배포나 scale-out 한 번에 각자 네트워크 인터페이스가 필요한 Pod 수백 개가 동시에 뜨게 됩니다.</p>
+<p>JVM 서비스 Pod 하나가 2 vCPU, 3 GiB를 요청한다고 하면, 16 vCPU(4xlarge) 노드에는 DaemonSet 몫을 빼고 Pod가 7~8개밖에 안 들어갑니다. 여기에 Pod 보안 그룹까지 쓰면, 큰 배포나 scale-out 한 번에 각자 네트워크 인터페이스가 필요한 Pod 수백 개가 동시에 뜨게 됩니다.</p>
 <p><a href="https://docs.aws.amazon.com/eks/latest/userguide/security-groups-for-pods.html" target="_blank" rel="noopener">EKS 사용 설명서</a>에는 Pod 보안 그룹이 어떻게 동작하는지, 인스턴스별 branch ENI 한도는 어디서 보는지가 나와 있습니다. resource controller의 rate limiting 때문에 자주 바뀌는(high churn) Pod는 시작이 늦어질 수 있다는 문장도 있구요. 그런데 Pod를 한 번에 몇 개까지 띄워야 기다리지 않는지, 어떤 EC2 API 제한이 걸리는지, 얼마나 기다리게 되는지는 나와 있지 않습니다. 그래서 직접 재 봤고, 확인한 질문은 다섯 가지입니다.</p>
 <ul>
 <li>Pod 보안 그룹이 붙은 Pod를 한 번에 몇 개까지 띄워야 기다리지 않는가 (노드 10대에 Pod 50·100·200·400·500개를 한 번에, 기본 제한)</li>
 <li>어떤 API가 먼저, 얼마나 빨리 throttling되는가 (같은 실행의 CloudTrail)</li>
 <li>계정의 EC2 API 제한을 올리면 무엇이 달라지는가 (노드 10대에 Pod 400·500개를 한 번에, 제한 상향 후)</li>
 <li>rollout restart는 왜 여전히 기다리고, 왜 노드 하나에 Pod가 몇 개 있느냐에 따라 달라지는가 (노드 10대에서 Pod 400·500개 rollout restart, 상향 전후)</li>
-<li>16 vCPU 노드에 Pod 7~8개씩인 현실적인 밀도에서는 어떤가 (노드 63대에 Pod 500개를 한 번에, 노드 63대에서 Pod 500개 rollout restart)</li>
+<li>위의 2 vCPU Pod처럼 16 vCPU 노드에 Pod가 7~8개씩 있을 때는 어떤가 (노드 63대에 Pod 500개를 한 번에, 노드 63대에서 Pod 500개 rollout restart)</li>
 </ul>
 <p>Pod 보안 그룹으로 큰 배포를 계획 중이시거나, Pod 보안 그룹이 붙은 Pod가 가끔 몇 분씩 늦게 뜨는데 이유를 못 찾고 계신 분들께 도움이 될 것 같습니다. <a href="#ko-code">테스트 코드</a>도 함께 올려 두었습니다.</p>
 </div></section>
