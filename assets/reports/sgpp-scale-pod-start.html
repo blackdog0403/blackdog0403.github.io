@@ -206,7 +206,7 @@ html[data-lang="ko"] .bdk .l-en,html:not([data-lang="ko"]) .bdk .l-ko{display:no
 
 <nav class="toc l-en" aria-label="Contents"><span class="toc-label">Contents</span>
 <a href="#en-intro">Why I tested this</a>
-<a href="#en-s1">What happens for each Pod, and what the docs leave out</a>
+<a href="#en-s1">What happens each time a Pod is created, and what the docs leave out</a>
 <a href="#en-s2">Starting 400 or 500 Pods at once ran into the account's EC2 API limits</a>
 <a href="#en-s3">Test setup</a>
 <a href="#en-s4">Settings and how I measured</a>
@@ -220,7 +220,7 @@ html[data-lang="ko"] .bdk .l-en,html:not([data-lang="ko"]) .bdk .l-ko{display:no
 </nav>
 <nav class="toc l-ko" aria-label="목차"><span class="toc-label">목차</span>
 <a href="#ko-intro">이 글을 쓰게 된 이유</a>
-<a href="#ko-s1">Pod마다 일어나는 일과 문서에 없는 내용</a>
+<a href="#ko-s1">Pod가 생성될 때마다 일어나는 일과 문서에 없는 내용</a>
 <a href="#ko-s2">Pod 400~500개를 한 번에 띄울 때 걸린 계정의 EC2 API 제한</a>
 <a href="#ko-s3">테스트 구성</a>
 <a href="#ko-s4">설정과 측정 방법</a>
@@ -254,7 +254,7 @@ html[data-lang="ko"] .bdk .l-en,html:not([data-lang="ko"]) .bdk .l-ko{display:no
 <p>This should help if you plan large deploys with security groups for Pods, or if Pods with a Pod security group sometimes take minutes to start and you can't see why. The <a href="#en-code">test code</a> is linked at the end.</p>
 </div></section>
 
-<section class="sec" id="en-s1"><header class="sec-head"><h2>What happens for each Pod, and what the docs leave out</h2></header><div class="prose">
+<section class="sec" id="en-s1"><header class="sec-head"><h2>What happens each time a Pod is created, and what the docs leave out</h2></header><div class="prose">
 <p>A <code>SecurityGroupPolicy</code> selects Pods by label and names the security groups they get. For each selected Pod, the VPC Resource Controller, which runs in the EKS control plane, creates a branch ENI with those security groups, attaches it to the node's trunk ENI, and records it in the Pod's <code>vpc.amazonaws.com/pod-eni</code> annotation. The VPC CNI on the node then connects the Pod to that branch ENI (<a href="https://aws.amazon.com/blogs/containers/introducing-security-groups-for-pods/" target="_blank" rel="noopener">launch post</a>).</p>
 <p>In CloudTrail, the controller's calls appear under the cluster IAM role. In the runs without throttling there was about one <code>CreateNetworkInterface</code> and one <code>CreateNetworkInterfacePermission</code> call per Pod, and one <code>DeleteNetworkInterface</code> call per replaced Pod in a rollout. I counted these three APIs.</p>
 <p>The <a href="https://docs.aws.amazon.com/ec2/latest/devguide/ec2-api-throttling.html" target="_blank" rel="noopener">EC2 API throttling docs</a> say EC2 throttles requests per account and per Region, with a token bucket for each API: the bucket holds a number of requests for a burst and refills at a set rate per second, and a request beyond it fails with <code>RequestLimitExceeded</code>. Table 1 has the values shown for this account before and after I asked AWS Support to raise them. The before values match the defaults listed in the same docs: 100 / 5 for <code>CreateNetworkInterface</code> and <code>DeleteNetworkInterface</code>, and 50 / 5 for <code>CreateNetworkInterfacePermission</code>, which falls under mutating actions. Your account can show other values, so check your own.</p>
@@ -495,7 +495,7 @@ error codes: DeleteNetworkInterface Client.RequestLimitExceeded: 491</code></pre
 <p>Pod 보안 그룹으로 큰 배포를 계획 중이시거나, Pod 보안 그룹이 붙은 Pod가 가끔 몇 분씩 늦게 뜨는데 이유를 못 찾고 계신 분들께 도움이 될 것 같습니다. <a href="#ko-code">테스트 코드</a>도 함께 올려 두었습니다.</p>
 </div></section>
 
-<section class="sec" id="ko-s1"><header class="sec-head"><h2>Pod마다 일어나는 일과 문서에 없는 내용</h2></header><div class="prose">
+<section class="sec" id="ko-s1"><header class="sec-head"><h2>Pod가 생성될 때마다 일어나는 일과 문서에 없는 내용</h2></header><div class="prose">
 <p><code>SecurityGroupPolicy</code>는 레이블로 Pod를 고르고, 그 Pod에 붙일 보안 그룹을 지정합니다. 이렇게 선택된 Pod마다 EKS 컨트롤 플레인에서 도는 VPC Resource Controller가 그 보안 그룹을 단 branch ENI를 만들고, 노드의 trunk ENI에 연결한 뒤, Pod의 <code>vpc.amazonaws.com/pod-eni</code> 어노테이션에 기록합니다. 그다음 노드의 VPC CNI가 Pod를 그 branch ENI에 연결하구요(<a href="https://aws.amazon.com/blogs/containers/introducing-security-groups-for-pods/" target="_blank" rel="noopener">발표 블로그</a>).</p>
 <p>CloudTrail에서는 컨트롤러의 호출이 클러스터 IAM 역할로 찍힙니다. throttling이 없던 실행에서는 Pod 하나에 <code>CreateNetworkInterface</code>와 <code>CreateNetworkInterfacePermission</code>이 대략 한 번씩, rollout에서 교체된 Pod 하나에 <code>DeleteNetworkInterface</code>가 한 번씩 호출됐습니다. 이 글에서는 이 세 API를 셌습니다.</p>
 <p><a href="https://docs.aws.amazon.com/ec2/latest/devguide/ec2-api-throttling.html" target="_blank" rel="noopener">EC2 API throttling 문서</a>에 따르면 EC2는 계정별, 리전별로 API마다 token bucket을 두고 요청을 제한합니다. 버킷에는 한꺼번에 보낼 수 있는 요청 수가 담겨 있고 초당 정해진 만큼 다시 채워지는데, 이를 넘는 요청은 <code>RequestLimitExceeded</code>로 실패합니다. 표 1은 이 계정에서 보였던 값과, AWS Support에 요청해서 올린 뒤의 값입니다. 변경 전 값은 같은 문서에 나온 기본값과 같았는데요, <code>CreateNetworkInterface</code>와 <code>DeleteNetworkInterface</code>는 100 / 5, mutating action으로 분류되는 <code>CreateNetworkInterfacePermission</code>은 50 / 5입니다. 계정마다 값이 다를 수 있으니 내 계정의 값은 직접 확인해 보세요.</p>
