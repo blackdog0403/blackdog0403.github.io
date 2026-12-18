@@ -462,7 +462,7 @@ error codes: DeleteNetworkInterface Client.RequestLimitExceeded: 491</code></pre
 <div class="scroll"><table class="results">
 <thead><tr><th>Why Pods waited</th><th>What I did</th><th>Result</th></tr></thead>
 <tbody>
-<tr><td><code>CreateNetworkInterface</code> and <code>CreateNetworkInterfacePermission</code> throttled when 400 to 500 Pods started at once</td><td>Raised both limits through AWS Support (100 / 5 → 110 / 15, 50 / 5 → 60 / 15)</td><td>No throttling; all 500 Pods had their branch ENI within 23 s</td></tr>
+<tr><td><code>CreateNetworkInterface</code> and <code>CreateNetworkInterfacePermission</code> throttled when 400 to 500 Pods started at once</td><td>Raised both limits through AWS Support (100 / 5 → 110 / 15, 50 / 5 → 60 / 15)</td><td>No throttling; in both runs all 500 Pods had their branch ENI within 25 s</td></tr>
 <tr><td>During the rollout restart, the limit of 54 branch ENIs per node, which counts ENIs in cooldown</td><td>Spread the 500 Pods over 63 nodes instead of 10 (7 to 8 per node)</td><td>No Pod waited more than 18 s; rollout in 61.8 s (332.1 s on 10 nodes)</td></tr>
 <tr><td><code>DeleteNetworkInterface</code> throttling that the second fix brought</td><td>Left its limit as is</td><td>491 of 993 calls throttled; Pod start not delayed</td></tr>
 </tbody>
@@ -731,7 +731,7 @@ error codes: DeleteNetworkInterface Client.RequestLimitExceeded: 491</code></pre
 <div class="scroll"><table class="results">
 <thead><tr><th>기다린 원인</th><th>이번 테스트에서 한 일</th><th>결과</th></tr></thead>
 <tbody>
-<tr><td>Pod 400~500개를 한 번에 띄울 때 <code>CreateNetworkInterface</code>와 <code>CreateNetworkInterfacePermission</code> throttling</td><td>AWS Support로 두 API 제한 상향(100 / 5 → 110 / 15, 50 / 5 → 60 / 15)</td><td>throttling 0건, Pod 500개 모두 23초 안에 branch ENI 받음</td></tr>
+<tr><td>Pod 400~500개를 한 번에 띄울 때 <code>CreateNetworkInterface</code>와 <code>CreateNetworkInterfacePermission</code> throttling</td><td>AWS Support로 두 API 제한 상향(100 / 5 → 110 / 15, 50 / 5 → 60 / 15)</td><td>throttling 0건, 두 번 실행 모두 Pod 500개가 25초 안에 branch ENI 받음</td></tr>
 <tr><td>rollout restart 중 노드당 branch ENI 54개 한도(cooldown 중인 ENI 포함)</td><td>Pod 500개를 노드 10대 대신 63대에 나눔(노드당 7~8개)</td><td>18초 넘게 기다린 Pod 없음, rollout 61.8초(노드 10대는 332.1초)</td></tr>
 <tr><td>위 방법으로 새로 생긴 <code>DeleteNetworkInterface</code> throttling</td><td>제한은 그대로 둠</td><td>993건 중 491건 throttling, Pod 시작은 늦어지지 않음</td></tr>
 </tbody>
