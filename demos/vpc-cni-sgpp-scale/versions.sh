@@ -25,12 +25,13 @@ CLUSTER=$(python3 -c 'import sgpplib; print(sgpplib.tf_output("cluster_name"))')
   echo "## nodes"
   $K get nodes -o wide -L node.kubernetes.io/instance-type,karpenter.sh/nodepool
   echo "## node AMIs"
-  # providerID is aws:///<az>/<instance-id>
-  read -ra IDS < <($K get nodes -o jsonpath='{range .items[*]}{.spec.providerID}{" "}{end}' | tr ' ' '\n' | sed 's#.*/##' | tr '\n' ' ')
+  # providerID is aws:///<az>/<instance-id>. read returns 1 at an input without a final newline,
+  # which set -e would treat as a failure.
+  read -ra IDS < <($K get nodes -o jsonpath='{range .items[*]}{.spec.providerID}{" "}{end}' | tr ' ' '\n' | sed 's#.*/##' | tr '\n' ' ') || true
   aws ec2 describe-instances ${AWS_PROFILE:+--profile "$AWS_PROFILE"} --region "$REGION" --instance-ids "${IDS[@]}" \
     --query 'Reservations[].Instances[].[InstanceId, InstanceType, ImageId]' --output text | sort -k3
   read -ra AMIS < <(aws ec2 describe-instances ${AWS_PROFILE:+--profile "$AWS_PROFILE"} --region "$REGION" --instance-ids "${IDS[@]}" \
-    --query 'Reservations[].Instances[].ImageId' --output text | tr '\t' '\n' | sort -u | tr '\n' ' ')
+    --query 'Reservations[].Instances[].ImageId' --output text | tr '\t' '\n' | sort -u | tr '\n' ' ') || true
   aws ec2 describe-images ${AWS_PROFILE:+--profile "$AWS_PROFILE"} --region "$REGION" --image-ids "${AMIS[@]}" \
     --query 'Images[].[ImageId, Name]' --output text
   echo "## aws-node images and digests (container, image, imageID)"

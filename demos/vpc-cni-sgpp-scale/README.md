@@ -11,7 +11,7 @@ Test code for a blog post about Security Groups for Pods (SGPP) on Amazon EKS. I
 
 ## What it measures
 
-Every SGPP Pod gets its own branch ENI. The VPC Resource Controller, which runs in the EKS control plane, sees the new Pod, creates a branch ENI (`CreateNetworkInterface`), attaches it to the node's trunk ENI (`AssociateTrunkInterface`) and writes the `vpc.amazonaws.com/pod-eni` annotation on the Pod. The VPC CNI on the node then sets up the Pod network and the Pod becomes Ready. When a Pod is deleted, its branch ENI stays in a cooldown (60 s by default) before the controller deletes it (`DeleteNetworkInterface`).
+Every SGPP Pod gets its own branch ENI. The VPC Resource Controller, which runs in the EKS control plane, sees the new Pod, creates a branch ENI (`CreateNetworkInterface`), grants the EKS-owned account permission to attach it (`CreateNetworkInterfacePermission`), attaches it to the node's trunk ENI and writes the `vpc.amazonaws.com/pod-eni` annotation on the Pod. The VPC CNI on the node then sets up the Pod network and the Pod becomes Ready. When a Pod is deleted, its branch ENI stays in a cooldown (60 s by default) before the controller deletes it (`DeleteNetworkInterface`).
 
 The EC2 API limits requests per account and Region ([Request throttling for the Amazon EC2 API](https://docs.aws.amazon.com/ec2/latest/devguide/ec2-api-throttling.html)), and the EKS documentation says SGPP Pods that change often can start later because of the VPC Resource Controller's rate limits ([Security groups for Pods](https://docs.aws.amazon.com/eks/latest/userguide/security-groups-for-pods.html)). This folder measures both.
 
@@ -19,7 +19,7 @@ The EC2 API limits requests per account and Region ([Request throttling for the 
 |---|---|---|
 | Starting many SGPP Pods at once | Scales an SGPP Deployment from 0 to 50, 100, 200, 400 and 500 Pods in one step (5 to 50 per node), twice per size. Before each run it deletes the Deployment and waits until the cluster has no branch ENI left and at least 90 s have passed, so the previous run's cooldown does not mix in | `sgpp-scale.py` |
 | Replacing SGPP Pods | Runs `kubectl rollout restart` on 400 running SGPP Pods (40 per node, room under the 54 branch ENIs an `m6i.4xlarge` can hold) and on 500 (50 per node, where the 25 % surge goes past 54, so new Pods wait for the replaced Pods' branch ENIs to leave the cooldown) | `sgpp-rollout.py` |
-| EC2 calls behind each run | Reads the `CreateNetworkInterface`, `AssociateTrunkInterface`, `DeleteNetworkInterface` and `DisassociateTrunkInterface` events of the run from CloudTrail, keeps the ones made with the cluster IAM role (the VPC Resource Controller's), and counts calls and errors per second | `cloudtrail.py` |
+| EC2 calls behind each run | Reads the `CreateNetworkInterface`, `CreateNetworkInterfacePermission` and `DeleteNetworkInterface` events of the run from CloudTrail, keeps the ones made with the cluster IAM role (the VPC Resource Controller's), and counts calls and errors per second. The trunk attach and detach calls are made in the EKS-owned account, so they do not appear in your CloudTrail | `cloudtrail.py` |
 
 For every Pod it records three times: creation, the first time the `vpc.amazonaws.com/pod-eni` annotation was seen, and Ready. Creation to annotation is the time spent in the controller and EC2; annotation to Ready is the time spent on the node. Creation and Ready come from the API server (1 s resolution); the annotation time is when `kubectl get -w` showed it, on the local clock.
 
@@ -129,8 +129,8 @@ Each run writes `results/<label>/` (set `RESULTS` to write somewhere else):
 | `pods.json`, `events.json` | The Pods and the namespace's Kubernetes events at the end of the run |
 | `versions.txt` | EKS version and platform version, node AMI IDs and names, aws-node image and digest and its env, Karpenter chart and image, local tool versions |
 | `events.csv` | From `cloudtrail.py`: every kept CloudTrail event with time, API, `errorCode`, ENI ID and ENI description (`aws-k8s-branch-eni` for branch ENIs) |
-| `calls-per-second.csv` | From `cloudtrail.py`: per second, calls and errors for each of the four APIs, from 5 s before the run's start to 2 minutes after its end |
-| `cloudtrail.txt` | From `cloudtrail.py`: calls, errors and throttling errors per API; for `CreateNetworkInterface` and `AssociateTrunkInterface`, the most calls in one second during the run and the first throttling error during the run with its offset from the start; the error codes; and the 5 callers with the most events that were not kept (if the cluster role is among them, the role filter is wrong) |
+| `calls-per-second.csv` | From `cloudtrail.py`: per second, calls and errors for each of the three APIs, from 5 s before the run's start to 2 minutes after its end |
+| `cloudtrail.txt` | From `cloudtrail.py`: calls, errors and throttling errors per API; for `CreateNetworkInterface` and `CreateNetworkInterfacePermission`, the most calls in one second during the run and the first throttling error during the run with its offset from the start; the error codes; and the 5 callers with the most events that were not kept (if the cluster role is among them, the role filter is wrong) |
 | `cloudtrail-raw.json`, `cloudtrail.log` | The kept CloudTrail events as returned, and the output of the background lookup |
 
 ## Settings
@@ -170,6 +170,7 @@ Approximate on-demand prices in Seoul (`ap-northeast-2`). Check the prices for y
 | 10 × `m6i.4xlarge` ($0.944/h each) | $9.44/h |
 | EKS control plane, `t3.large` system node, `t3.small` runner, NAT gateway | $0.33/h, plus NAT data processing |
 | Total while the test nodes run | $9.7/h |
+| With `NODES=63` (63 × `c6i.4xlarge`, $0.768/h each, what Karpenter picked from the wider `INSTANCE_TYPES` list) | about $48/h for the nodes |
 
 CloudTrail event history is free, so the lookups add nothing. Test nodes stay until you remove them, because consolidation is off. Run `cleanup.sh` when you pause.
 
