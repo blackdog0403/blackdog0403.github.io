@@ -58,5 +58,6 @@ for label in labels:
             with open(os.path.join(dst, name), "w", encoding="utf-8", errors="surrogateescape") as f:
                 f.write(mask(text))
     print(f"{src} -> {os.path.join(MASKED, label)}")
+os.makedirs(os.path.dirname(MAP), exist_ok=True)
 with open(MAP, "w") as f:
     json.dump(mapping, f, indent=2)
