@@ -2,12 +2,13 @@
 
     python3 tools/diagrams/build_sgpp_scale.py
 
-Copies the kit block and the two figures into assets/reports/sgpp-scale-pod-start.html between the
+Copies the kit block and the three figures into assets/reports/sgpp-scale-pod-start.html between the
 <!-- bdk:NAME --> ... <!-- /bdk:NAME --> markers, and keeps a copy of those blocks in
 tools/diagrams/out/sgpp-scale-pod-start/ (not published; tools/ is excluded from the site):
     kit.html               kit <style> and sprite (icons, arrowheads), once per page
-    fig1.en.html / .ko     Figure 1, test setup and the API path of one Pod (wide + phone layout)
-    fig2.en.html / .ko     Figure 2, why a rollout restart waits: 54 branch ENIs per node and the 60 s cooldown
+    fig1.en.html / .ko     Figure 1, what happens when a Pod is created and deleted, and which steps the docs cover
+    fig2.en.html / .ko     Figure 2, test setup (wide + phone layout)
+    fig3.en.html / .ko     Figure 3, why a rollout restart waits: 54 branch ENIs per node and the 60 s cooldown
 """
 import re
 from pathlib import Path
@@ -38,167 +39,234 @@ def swatch(x, y, cls, en, ko):
     return rect(x, y - 11, 26, 14, cls, 3) + t(x + 34, y, en, ko, 12, 400, "muted")
 
 
-# ============================================================================ Figure 1
-# step: (n, badge kind, wide EN, wide KO, narrow EN lines, narrow KO lines)
-STEPS = [
-    (1, "acc", "A Pod that matches the SecurityGroupPolicy is created.",
-     "SecurityGroupPolicy에 맞는 Pod 생성",
-     ["Pod created (matches the policy)"], ["Pod 생성(정책에 맞는 Pod)"]),
-    (2, "acc", "The controller calls CreateNetworkInterface and CreateNetworkInterfacePermission (account limits).",
-     "컨트롤러의 CreateNetworkInterface, CreateNetworkInterfacePermission 호출(계정 제한 적용)",
-     ["Two EC2 API calls per branch ENI,", "under the account's limits"], ["branch ENI마다 EC2 API 호출 두 번", "(계정 제한 적용)"]),
-    (3, "acc", "The branch ENI is attached to the node's trunk ENI.",
-     "branch ENI를 노드의 trunk ENI에 연결",
-     ["Branch ENI attached to the trunk ENI"], ["branch ENI를 trunk ENI에 연결"]),
-    (4, "acc", "The controller writes the vpc.amazonaws.com/pod-eni annotation. Measured: Pod creation → this annotation.",
-     "vpc.amazonaws.com/pod-eni 어노테이션 기록. 측정 구간: Pod 생성 → 이 어노테이션",
-     ["Annotation vpc.amazonaws.com/pod-eni", "written (measured from Pod creation)"],
-     ["vpc.amazonaws.com/pod-eni 어노테이션 기록", "(Pod 생성부터 여기까지 측정)"]),
-    (5, "line", "When a Pod is deleted, its branch ENI is kept 60 s, then removed with DeleteNetworkInterface.",
-     "Pod 삭제 후 branch ENI 60초 보관, 이후 DeleteNetworkInterface로 삭제",
-     ["Deleted Pod: branch ENI kept 60 s,", "then DeleteNetworkInterface"], ["삭제된 Pod의 branch ENI 60초 보관,", "이후 DeleteNetworkInterface"]),
+# ============================================================================ Figure 1, what happens per Pod
+NAT = "Res_Amazon-VPC_NAT-Gateway_48.svg"
+PUB = "Public-subnet_32.svg"
+# lane: (x, icon, name line 1, name line 2, short name for the phone layout)
+LANES = [
+    (60, API, ("Kubernetes", None), ("API", None), ("Kubernetes API", None)),
+    (160, EKS, ("VPC Resource", None), ("Controller", None), ("Controller", "컨트롤러")),
+    (260, EC2, ("Amazon", None), ("EC2 API", None), ("EC2 API", None)),
+    (360, NODE, ("Node", "노드"), ("VPC CNI", None), ("Node", "노드")),
 ]
-APIS = [  # (name, before -> after)
-    ("CreateNetworkInterface", ("100 / 5 → 110 / 15", "100 / 5 → 110 / 15")),
-    ("CreateNetworkInterfacePermission", ("50 / 5 → 60 / 15", "50 / 5 → 60 / 15")),
-    ("DeleteNetworkInterface", ("100 / 5, not raised", "100 / 5, 변경 없음")),
+DOC, NODOC = ("Docs", "문서"), ("Not in docs", "문서에 없음")
+DELETED = ("When the Pod is deleted", "Pod가 삭제되면")
+# (n, line kind, from lane, to lane, in the docs, action, notes)
+FLOW = [
+    (1, "route", 0, 1, True, ("A matching Pod is created", "레이블이 맞는 Pod 생성"),
+     [("SecurityGroupPolicy picks Pods by label", "SecurityGroupPolicy가 레이블로 Pod 선택")]),
+    (2, "route", 1, 2, True, ("CreateNetworkInterface", None),
+     [("branch ENI with the Pod security groups", "Pod 보안 그룹을 단 branch ENI 생성"),
+      ("account request limit applies (Table 1)", "계정 요청 제한 적용(표 1)")]),
+    (3, "route", 1, 2, False, ("CreateNetworkInterfacePermission", None),
+     [("once per branch ENI (CloudTrail, this test)", "branch ENI마다 한 번(CloudTrail, 이번 테스트)"),
+      ("lower default limit: 50 / 5", "기본 제한이 더 낮음: 50 / 5")]),
+    (4, "route", 1, 3, True, ("Attach it to the node's trunk ENI", "노드의 trunk ENI에 연결"),
+     [("up to 54 branch ENIs per 4xlarge node", "4xlarge 노드당 branch ENI 최대 54개")]),
+    (5, "route", 1, 0, True, ("Write the pod-eni annotation", "pod-eni 어노테이션 기록"),
+     [("this post measures Pod creation → here", "이 글의 측정 구간: Pod 생성 → 여기")]),
+    (6, "route", 3, 3, True, ("VPC CNI wires the Pod to the branch ENI", "VPC CNI가 Pod를 branch ENI에 연결"), []),
+    (7, "plain", 1, 1, False, ("Keep the branch ENI 60 s (cooldown)", "branch ENI 60초 보관(cooldown)"),
+     [("default 60 s, minimum 30 s (cooldown.go)", "기본 60초, 최소 30초(cooldown.go)"),
+      ("still counts toward the 54 (trunk.go)", "보관 중에도 54개에 포함(trunk.go)")]),
+    (8, "plain", 1, 2, False, ("DeleteNetworkInterface", None),
+     [("after the cooldown (source code)", "cooldown 뒤 삭제(소스 코드)"),
+      ("throttled on 63 nodes (this test)", "노드 63대 rollout에서 throttling(이번 테스트)")]),
 ]
-LIMITS_HEAD = ("bucket / refill per s: before → after", "버킷 / 초당 리필: 변경 전 → 후")
-FIG1_LABEL = ("Figure 1. Test setup and the API path of one Pod with a Pod security group: the Pod is created, the VPC "
-              "Resource Controller in the EKS control plane calls CreateNetworkInterface and "
-              "CreateNetworkInterfacePermission under the account's EC2 API limits, the branch ENI is attached to the "
-              "node's trunk ENI, and the controller writes the pod-eni annotation. A deleted Pod's branch ENI is kept "
-              "60 seconds and then deleted",
-              "그림 1. 테스트 구성과 Pod 보안 그룹이 붙은 Pod 하나의 API 경로: Pod가 생성되면 EKS 컨트롤 플레인의 VPC "
-              "Resource Controller가 계정의 EC2 API 제한 안에서 CreateNetworkInterface와 "
-              "CreateNetworkInterfacePermission을 호출하고, branch ENI를 노드의 trunk ENI에 연결한 뒤 pod-eni "
-              "어노테이션을 기록합니다. 삭제된 Pod의 branch ENI는 60초 보관된 뒤 삭제됩니다")
+SRC_LEGEND = [(True, ("EKS user guide, launch blog, EC2 docs", "EKS 사용 설명서, 발표 블로그, EC2 문서")),
+              (False, ("controller source code or this test", "컨트롤러 소스 코드나 이번 테스트"))]
+FIG1_LABEL = ("Figure 1. What happens when a Pod with a Pod security group is created and deleted: the VPC Resource "
+              "Controller calls CreateNetworkInterface and CreateNetworkInterfacePermission, attaches the branch ENI to the "
+              "node's trunk ENI and writes the pod-eni annotation, and the VPC CNI wires the Pod to the branch ENI. After "
+              "the Pod is deleted, the branch ENI is kept 60 seconds and then deleted with DeleteNetworkInterface. "
+              "CreateNetworkInterfacePermission per branch ENI, the cooldown and the deletion are not in the docs",
+              "그림 1. Pod 보안 그룹이 붙은 Pod가 생성되고 삭제될 때 일어나는 일: VPC Resource Controller가 "
+              "CreateNetworkInterface와 CreateNetworkInterfacePermission을 호출하고, branch ENI를 노드의 trunk ENI에 "
+              "연결한 뒤 pod-eni 어노테이션을 기록합니다. 그다음 VPC CNI가 Pod를 branch ENI에 연결합니다. Pod가 삭제되면 "
+              "branch ENI는 60초 보관된 뒤 DeleteNetworkInterface로 삭제됩니다. branch ENI마다 한 번씩 부르는 "
+              "CreateNetworkInterfacePermission, cooldown, 삭제는 문서에 없습니다")
 
 
-def fig1_wide():
+def src_tag(cx, y, documented):
+    """Source badge: outlined 'Docs' or filled 'Not in docs'; baseline y."""
+    return (rect(cx - 43, y - 14, 86, 20, "card2" if documented else "fill-acc", 10)
+            + t(cx, y, *(DOC if documented else NODOC), 12, 700, "ink" if documented else "onb", "middle"))
+
+
+def flow_arrow(n, kind, a, b, y):
+    xa, xb = LANES[a][0], LANES[b][0]
+    badge = "acc" if kind == "route" else "line"
+    if a == b:  # on one lane: a short loop back to the lifeline
+        return path(f"M{xa},{y - 7} L{xa + 26},{y - 7} L{xa + 26},{y + 7} L{xa + 3},{y + 7}", kind) + num(xa + 40, y, n, badge, 9)
+    end = xb - 2 if xb > xa else xb + 2
+    return path(f"M{xa},{y} L{end},{y}", kind) + num((xa + xb) // 2, y, n, badge, 9)
+
+
+def flow_wide():
     s = ""
-    # Kubernetes API
-    s += rect(12, 12, 220, 204, "card", 8) + icon(API, 22, 20, 30) + t(60, 41, "Kubernetes API", None, 14, 700)
-    s += icon(DEP, 22, 64, 30) + t(60, 78, "Deployment sgpp", None, 13, 700)
-    s += t(60, 95, "pause Pods, sgpp=true", "sgpp=true 레이블 Pod", 12, 400, "muted")
-    s += t(60, 112, "0 → 50–500 at once,", "한 번에 0 → 50~500개", 12, 400, "muted")
-    s += t(60, 128, "or rollout restart", "또는 rollout restart", 12, 400, "muted")
-    s += icon(CRD, 22, 146, 30) + t(60, 160, "SecurityGroupPolicy", None, 13, 700)
-    s += t(60, 177, "sgpp=true → Pod SG", None, 12, 400, "muted")
-    # EKS control plane
-    s += rect(276, 12, 220, 204, "card", 8) + icon(EKS, 286, 20, 30)
-    s += t(324, 41, "EKS control plane", "EKS 컨트롤 플레인", 14, 700)
-    s += t(288, 80, "VPC Resource Controller", None, 13, 700) + t(288, 98, "cluster IAM role", "클러스터 IAM 역할", 12, 400, "muted")
-    s += t(288, 124, "one branch ENI per Pod", "Pod마다 branch ENI 하나", 12, 400, "ink")
-    s += t(288, 152, "Deleted Pod:", "삭제된 Pod:", 12, 700, "acc")
-    s += t(288, 168, "branch ENI kept 60 s,", "branch ENI 60초 보관,", 12, 400, "acc")
-    s += t(288, 184, "then deleted", "이후 삭제", 12, 400, "acc")
-    # EC2 API
-    s += rect(540, 12, 268, 204, "card", 8) + icon(EC2, 550, 20, 30)
-    s += t(588, 39, "Amazon EC2 API", None, 14, 700) + t(588, 56, "per account, per Region", "계정·리전별 요청 제한", 12, 400, "muted")
-    s += t(552, 82, *LIMITS_HEAD, 12, 400, "muted")
-    for i, (name, val) in enumerate(APIS):
-        y = 104 + i * 40
-        s += t(552, y, name, None, 12, 700) + t(552, y + 16, *val, 12, 400, "muted")
-    # arrows between the three cards
-    s += path("M232,88 L274,88", "route") + num(254, 72, 1, "acc", 9)
-    s += path("M276,170 L234,170", "route") + num(254, 154, 4, "acc", 9)
-    s += path("M496,100 L538,100", "route") + num(518, 84, 2, "acc", 9)
-    s += path("M496,180 L538,180", "plain") + num(518, 164, 5, "line", 9)
-
-    # VPC, subnet, runner, test nodes
-    s += group("vpc", 12, 244, 796, 210, ("VPC", "VPC"), ("10.71.0.0/16", "10.71.0.0/16"), ssize=12)
-    s += group("subnet", 24, 290, 772, 152, ("Private subnet", "프라이빗 서브넷"), ("ap-northeast-2a", "ap-northeast-2a"), ssize=12)
-    s += rect(36, 334, 250, 96, "card", 8) + icon(EC2, 44, 344, 30)
-    s += t(82, 364, "Runner (t3.small)", "러너(t3.small)", 13, 700)
-    s += t(48, 394, "watches Pods (API server clock)", "Pod 감시(API 서버 시각 기준)", 12, 400, "muted")
-    s += t(48, 412, "reads CloudTrail after each run", "실행마다 CloudTrail 조회", 12, 400, "muted")
-    s += group("ec2", 302, 326, 482, 106, ("Test nodes", "테스트 노드"),
-               ("10 × m6i.4xlarge or 63 × c6i.4xlarge", "m6i.4xlarge 10대 또는 c6i.4xlarge 63대"), ssize=12)
-    s += icon(POD, 316, 374, 30) + icon(POD, 348, 374, 30) + icon(POD, 380, 374, 30)
-    s += t(316, 424, "Pods (pause)", "Pod(pause)", 12, 400, "muted")
-    s += rect(430, 372, 340, 50, "branch", 6) + icon(ENI, 438, 382, 30)
-    s += t(476, 393, "Branch ENI per Pod, on the trunk ENI", "Pod마다 branch ENI(trunk ENI에 연결)", 12, 700)
-    s += t(476, 411, "up to 54 per node (all 4xlarge types here)", "노드당 최대 54개(이번에 쓴 4xlarge 모두)", 12, 400, "muted")
-    s += path("M640,216 L640,370", "route") + num(640, 230, 3, "acc", 9)
-    s += path("M200,334 L200,218", "plain") + t(208, 236, "watch", "감시", 12, 400, "muted")
-
-    # steps
-    for i, (n, k, en, ko, *_ ) in enumerate(STEPS):
-        y = 482 + i * 22
-        s += num(24, y - 4, n, k, 9) + t(40, y, en, ko, 12, 400, "ink")
-    s += kit.line(12, 590, 808, 590)
-    s += legend_line(12, 612, "route", "Path a Pod start waits on (steps 1–4)", "Pod 시작이 기다리는 경로(1~4단계)")
-    s += legend_line(330, 612, "plain", "Runner watch, branch ENI delete", "러너의 감시, branch ENI 삭제")
-    row1 = [(API, "Kubernetes API", "Kubernetes API", 12), (DEP, "Deployment", "Deployment", 146),
-            (CRD, "SecurityGroupPolicy (CRD)", "SecurityGroupPolicy(CRD)", 252), (EKS, "Amazon EKS", "Amazon EKS", 466),
-            (EC2, "Amazon EC2", "Amazon EC2", 572), (ENI, "ENI", "ENI", 680), (POD, "Pod", "Pod", 740)]
-    for ic, en, ko, x in row1:
-        s += legend_icon(x, 640, ic, en, ko, size=18)
-    row2 = [(VPC, "VPC", "VPC", 12), (SUB, "Private subnet", "프라이빗 서브넷", 90), (EC2G, "EC2 instance", "EC2 인스턴스", 230)]
-    for ic, en, ko, x in row2:
-        s += legend_icon(x, 666, ic, en, ko, size=18)
-    s += t(12, 692, *CREDIT, 12, 400, "muted")
-    return svg(820, 702, s, *FIG1_LABEL, cls="bdk-wide")
+    for x, ic, l1, l2, _ in LANES:
+        s += rect(x - 48, 12, 96, 78, "card", 8) + icon(ic, x - 14, 20, 28)
+        s += t(x, 66, *l1, 12, 700, "ink", "middle") + t(x, 82, *l2, 12, 400 if ic == NODE else 700,
+                                                         "muted" if ic == NODE else "ink", "middle")
+    s += t(465, 56, "Source", "근거", 12, 700, "muted", "middle")
+    s += t(520, 56, "What happens", "일어나는 일", 12, 700, "muted")
+    y = 124
+    rows = ""
+    for n, kind, a, b, doc, action, notes in FLOW:
+        if n == 7:
+            rows += kit.line(12, y - 16, 808, y - 16) + t(520, y + 2, *DELETED, 12, 700, "muted")
+            y += 28
+        rows += flow_arrow(n, kind, a, b, y - 4) + src_tag(465, y, doc) + t(520, y, *action, 12, 700)
+        for i, note in enumerate(notes):
+            rows += t(520, y + 17 * (i + 1), *note, 12, 400, "muted")
+        y += 17 * len(notes) + 30
+    for x, *_ in LANES:
+        s += kit.line(x, 90, x, y - 20)
+    s += rows
+    y += 2
+    s += kit.line(12, y, 808, y)
+    y += 24
+    s += legend_line(12, y, "route", "Pod start (steps 1–6)", "Pod 시작(1~6단계)")
+    s += legend_line(250, y, "plain", "After the Pod is deleted (steps 7–8)", "Pod 삭제 후(7~8단계)")
+    y += 28
+    for i, (doc, (en, ko)) in enumerate(SRC_LEGEND):
+        x = 12 + i * 404
+        s += src_tag(x + 43, y, doc) + t(x + 94, y, en, ko, 12, 400, "muted")
+    y += 28
+    for ic, en, ko, x in [(API, "Kubernetes API", "Kubernetes API", 12), (EKS, "Amazon EKS", "Amazon EKS", 160),
+                          (EC2, "Amazon EC2", "Amazon EC2", 290), (NODE, "Kubernetes node", "Kubernetes 노드", 420)]:
+        s += legend_icon(x, y, ic, en, ko, size=18)
+    s += t(12, y + 26, *CREDIT, 12, 400, "muted")
+    return svg(820, y + 36, s, *FIG1_LABEL, cls="bdk-wide")
 
 
-def fig1_narrow():
+def flow_narrow():
     s = ""
-    s += rect(12, 8, 336, 108, "card", 8) + icon(API, 22, 16, 28) + t(58, 36, "Kubernetes API", None, 14, 700)
-    s += icon(DEP, 22, 50, 26) + t(56, 64, "Deployment sgpp: 0 → 50–500 at once", "Deployment sgpp: 한 번에 0 → 50~500개", 12, 700)
-    s += t(56, 80, "or rollout restart · pause Pods", "또는 rollout restart · pause Pod", 12, 400, "muted")
-    s += icon(CRD, 22, 86, 26) + t(56, 104, "SecurityGroupPolicy: sgpp=true → Pod SG", None, 12, 400, "ink")
-    s += path("M130,118 L130,158", "route") + num(114, 138, 1, "acc", 9)
-    s += path("M230,158 L230,118", "route") + num(246, 138, 4, "acc", 9)
-
-    s += rect(12, 160, 336, 100, "card", 8) + icon(EKS, 22, 168, 28)
-    s += t(58, 188, "EKS control plane", "EKS 컨트롤 플레인", 14, 700)
-    s += t(24, 214, "VPC Resource Controller · cluster IAM role", "VPC Resource Controller · 클러스터 IAM 역할", 12, 700)
-    s += t(24, 232, "One branch ENI per Pod", "Pod마다 branch ENI 하나", 12, 400, "muted")
-    s += t(24, 250, "Deleted Pod: branch ENI kept 60 s", "삭제된 Pod: branch ENI 60초 보관", 12, 700, "acc")
-    s += path("M130,262 L130,298", "route") + num(114, 280, 2, "acc", 9)
-    s += path("M230,262 L230,298", "plain") + num(246, 280, 5, "line", 9)
-
-    s += rect(12, 300, 336, 196, "card", 8) + icon(EC2, 22, 308, 28)
-    s += t(58, 326, "Amazon EC2 API", None, 14, 700) + t(58, 343, "per account, per Region", "계정·리전별 요청 제한", 12, 400, "muted")
-    s += t(24, 368, *LIMITS_HEAD, 12, 400, "muted")
-    for i, (name, val) in enumerate(APIS):
-        y = 390 + i * 38
-        s += t(24, y, name, None, 12, 700) + t(24, y + 16, *val, 12, 400, "muted")
-    s += path("M130,498 L130,532", "route") + num(114, 514, 3, "acc", 9)
-
-    s += group("subnet", 12, 534, 336, 130, ("Private subnet", "프라이빗 서브넷"), ("ap-northeast-2a", "ap-northeast-2a"), ssize=12)
-    s += icon(POD, 300, 574, 30)
-    s += t(24, 592, "Test nodes: 10 × m6i.4xlarge", "테스트 노드: m6i.4xlarge 10대", 12, 700)
-    s += t(24, 608, "or 63 × c6i.4xlarge", "또는 c6i.4xlarge 63대", 12, 700)
-    s += t(24, 632, "Branch ENI per Pod on the trunk ENI,", "Pod마다 branch ENI(trunk ENI에 연결),", 12, 400, "muted")
-    s += t(24, 648, "up to 54 per node", "노드당 최대 54개", 12, 400, "muted")
-    s += rect(12, 676, 336, 60, "card", 8) + icon(EC2, 22, 690, 26)
-    s += t(56, 702, "Runner (t3.small)", "러너(t3.small)", 13, 700)
-    s += t(56, 720, "watches Pods, reads CloudTrail", "Pod 감시, CloudTrail 조회", 12, 400, "muted")
-
-    y = 764
-    for n, k, _en, _ko, en_lines, ko_lines in STEPS:
-        s += num(22, y - 4, n, k, 9)
-        for j, (en, ko) in enumerate(zip(en_lines, ko_lines)):
-            s += t(38, y + j * 16, en, ko, 12, 400, "ink")
-        y += 16 * len(en_lines) + 8
-    y += 6
-    s += legend_line(12, y, "route", "Path a Pod start waits on", "Pod 시작이 기다리는 경로")
-    s += legend_line(12, y + 22, "plain", "Runner watch, branch ENI delete", "러너의 감시, branch ENI 삭제")
+    y = 26
+    for n, kind, a, b, doc, action, notes in FLOW:
+        if n == 7:
+            s += kit.line(12, y - 12, 348, y - 12) + t(12, y + 6, *DELETED, 12, 700, "muted")
+            y += 30
+        who_a, who_b = LANES[a][4], LANES[b][4]
+        who = who_a if a == b else (f"{who_a[0]} → {who_b[0]}", f"{who_a[1] or who_a[0]} → {who_b[1] or who_b[0]}")
+        s += num(22, y - 4, n, "acc" if kind == "route" else "line", 9) + t(38, y, *who, 12, 400, "muted")
+        s += src_tag(305, y, doc)
+        y += 19
+        s += t(38, y, *action, 12, 700)
+        for note in notes:
+            y += 17
+            s += t(38, y, *note, 12, 400, "muted")
+        y += 30
+    s += kit.line(12, y - 12, 348, y - 12)
+    y += 10
+    s += legend_line(12, y, "route", "Pod start (steps 1–6)", "Pod 시작(1~6단계)")
+    s += legend_line(12, y + 22, "plain", "After the Pod is deleted (steps 7–8)", "Pod 삭제 후(7~8단계)")
     y += 50
-    items = [(API, "Kubernetes API", "Kubernetes API"), (DEP, "Deployment", "Deployment"),
-             (CRD, "SecurityGroupPolicy (CRD)", "SecurityGroupPolicy(CRD)"), (EKS, "Amazon EKS", "Amazon EKS"),
-             (EC2, "Amazon EC2", "Amazon EC2"), (ENI, "ENI", "ENI"), (POD, "Pod", "Pod"),
-             (SUB, "Private subnet", "프라이빗 서브넷")]
-    for i, (ic, en, ko) in enumerate(items):
+    for doc, (en, ko) in SRC_LEGEND:
+        s += src_tag(55, y, doc) + t(106, y, en, ko, 12, 400, "muted")
+        y += 26
+    for i, (ic, en, ko) in enumerate([(API, "Kubernetes API", "Kubernetes API"), (EKS, "Amazon EKS", "Amazon EKS"),
+                                      (EC2, "Amazon EC2", "Amazon EC2"), (NODE, "Kubernetes node", "Kubernetes 노드")]):
         s += legend_icon(12 + (i % 2) * 176, y + (i // 2) * 24, ic, en, ko, size=18)
-    y += 4 * 24 + 4
+    y += 2 * 24 + 4
     s += credit_narrow(y)
     return svg(360, y + 26, s, *FIG1_LABEL, cls="bdk-narrow")
 
 
-# ============================================================================ Figure 2
+# ============================================================================ Figure 2, test setup
+FIG2_LABEL = ("Figure 2. Test setup in the Seoul Region: the system node, the runner and the test nodes run in one private "
+              "subnet in ap-northeast-2a, with a NAT gateway in the public subnet. The EKS cluster has a private API "
+              "endpoint only. Karpenter on the system node launches the test nodes, and the runner watches the Pods and "
+              "reads CloudTrail",
+              "그림 2. 서울 리전의 테스트 구성: 시스템 노드, 러너, 테스트 노드는 모두 ap-northeast-2a의 프라이빗 서브넷 "
+              "하나에 있고, NAT 게이트웨이는 퍼블릭 서브넷에 있습니다. EKS 클러스터의 API 엔드포인트는 private뿐입니다. "
+              "시스템 노드의 Karpenter가 테스트 노드를 띄우고, 러너가 Pod를 감시하고 CloudTrail을 조회합니다")
+TEST_NODES = ("10 × m6i.4xlarge or 63 × c6i.4xlarge", "m6i.4xlarge 10대 또는 c6i.4xlarge 63대")
+
+
+def setup_wide():
+    s = ""
+    s += rect(12, 12, 388, 92, "card", 8) + icon(EKS, 22, 20, 28)
+    s += t(58, 40, "EKS control plane", "EKS 컨트롤 플레인", 14, 700)
+    s += t(58, 57, "private API endpoint only", "API 엔드포인트 private", 12, 400, "muted")
+    s += t(24, 86, "VPC Resource Controller (cluster IAM role)", "VPC Resource Controller(클러스터 IAM 역할)", 12, 400)
+    s += rect(420, 12, 388, 92, "card", 8) + icon(EC2, 430, 20, 28)
+    s += t(466, 40, "Amazon EC2 API", None, 14, 700)
+    s += t(466, 57, "request limits per account and Region (Table 1)", "계정·리전별 요청 제한(표 1)", 12, 400, "muted")
+    s += t(432, 86, "AWS CloudTrail records the controller's calls", "AWS CloudTrail에 컨트롤러의 호출 기록", 12, 400)
+
+    s += group("vpc", 12, 150, 796, 292, ("VPC", "VPC"), ("10.71.0.0/16", "10.71.0.0/16"), ssize=12)
+    s += group("public", 24, 196, 206, 104, ("Public subnet", "퍼블릭 서브넷"), ("ap-northeast-2a", "ap-northeast-2a"), ssize=12)
+    s += icon(NAT, 36, 246, 30) + t(74, 266, "NAT gateway", "NAT 게이트웨이", 12, 700)
+    s += group("subnet", 24, 314, 206, 116, ("Private subnet", "프라이빗 서브넷"), ("ap-northeast-2c", "ap-northeast-2c"), ssize=12)
+    s += t(36, 384, "no nodes in this test", "이번 테스트에서 노드 없음", 12, 400, "muted")
+    s += group("subnet", 244, 196, 552, 234, ("Private subnet", "프라이빗 서브넷"), ("ap-northeast-2a", "ap-northeast-2a"), ssize=12)
+    s += rect(256, 240, 256, 70, "card", 8) + icon(EC2, 264, 250, 28)
+    s += t(300, 266, "Runner (t3.small)", "러너(t3.small)", 13, 700)
+    s += t(300, 284, "watches Pods, reads CloudTrail", "Pod 감시, CloudTrail 조회", 12, 400, "muted")
+    s += rect(524, 240, 260, 70, "card", 8) + icon(EC2, 532, 250, 28)
+    s += t(568, 266, "System node (t3.large)", "시스템 노드(t3.large)", 13, 700)
+    s += t(568, 284, "Karpenter", None, 12, 400, "muted")
+    s += group("ec2", 256, 322, 528, 98, ("Test nodes, launched by Karpenter", "테스트 노드(Karpenter가 생성)"), TEST_NODES, ssize=12)
+    s += icon(POD, 268, 370, 28) + icon(POD, 298, 370, 28) + icon(POD, 328, 370, 28)
+    s += t(268, 412, "Pods (pause)", "Pod(pause)", 12, 400, "muted")
+    s += rect(400, 364, 372, 48, "branch", 6) + icon(ENI, 408, 374, 28)
+    s += t(444, 384, "Branch ENI per Pod, on the trunk ENI", "Pod마다 branch ENI(trunk ENI에 연결)", 12, 700)
+    s += t(444, 401, "up to 54 per node (all 4xlarge types here)", "노드당 최대 54개(이번에 쓴 4xlarge 모두)", 12, 400, "muted")
+    s += path("M440,240 L440,128 L360,128 L360,106", "plain") + t(448, 142, "watches Pods", "Pod 감시", 12, 400, "muted")
+    s += path("M600,240 L600,106", "plain") + t(608, 142, "launches nodes", "노드 생성", 12, 400, "muted")
+
+    s += kit.line(12, 458, 808, 458)
+    s += legend_line(12, 482, "plain", "API call", "API 호출")
+    for ic, en, ko, x in [(EKS, "Amazon EKS", "Amazon EKS", 160), (EC2, "Amazon EC2", "Amazon EC2", 290),
+                          (NAT, "NAT gateway", "NAT 게이트웨이", 420), (ENI, "ENI", "ENI", 580), (POD, "Pod", "Pod", 660)]:
+        s += legend_icon(x, 484, ic, en, ko, size=18)
+    for ic, en, ko, x in [(VPC, "VPC", "VPC", 12), (PUB, "Public subnet", "퍼블릭 서브넷", 90),
+                          (SUB, "Private subnet", "프라이빗 서브넷", 240), (EC2G, "EC2 instance", "EC2 인스턴스", 390)]:
+        s += legend_icon(x, 510, ic, en, ko, size=18)
+    s += t(12, 536, *CREDIT, 12, 400, "muted")
+    return svg(820, 546, s, *FIG2_LABEL, cls="bdk-wide")
+
+
+def setup_narrow():
+    s = ""
+    s += rect(12, 8, 336, 84, "card", 8) + icon(EKS, 22, 16, 28)
+    s += t(58, 36, "EKS control plane", "EKS 컨트롤 플레인", 14, 700)
+    s += t(58, 53, "private API endpoint only", "API 엔드포인트 private", 12, 400, "muted")
+    s += t(24, 78, "VPC Resource Controller", None, 12, 400)
+    s += rect(12, 102, 336, 84, "card", 8) + icon(EC2, 22, 110, 28)
+    s += t(58, 130, "Amazon EC2 API", None, 14, 700)
+    s += t(58, 147, "request limits (Table 1)", "계정·리전별 요청 제한(표 1)", 12, 400, "muted")
+    s += t(24, 172, "CloudTrail records the controller's calls", "CloudTrail에 컨트롤러의 호출 기록", 12, 400)
+
+    s += group("vpc", 12, 198, 336, 470, ("VPC", "VPC"), ("10.71.0.0/16", "10.71.0.0/16"), ssize=12)
+    s += group("public", 24, 244, 312, 66, ("Public subnet", "퍼블릭 서브넷"), ("ap-northeast-2a", "ap-northeast-2a"), ssize=12)
+    s += icon(NAT, 192, 262, 28) + t(226, 281, "NAT gateway", "NAT 게이트웨이", 12, 700)
+    s += group("subnet", 24, 322, 312, 268, ("Private subnet", "프라이빗 서브넷"), ("ap-northeast-2a", "ap-northeast-2a"), ssize=12)
+    s += rect(36, 366, 288, 52, "card", 8) + icon(EC2, 44, 378, 26)
+    s += t(78, 388, "Runner (t3.small)", "러너(t3.small)", 13, 700)
+    s += t(78, 405, "watches Pods, reads CloudTrail", "Pod 감시, CloudTrail 조회", 12, 400, "muted")
+    s += rect(36, 426, 288, 52, "card", 8) + icon(EC2, 44, 438, 26)
+    s += t(78, 448, "System node (t3.large)", "시스템 노드(t3.large)", 13, 700)
+    s += t(78, 465, "Karpenter launches the test nodes", "Karpenter가 테스트 노드 생성", 12, 400, "muted")
+    s += group("ec2", 36, 486, 288, 94, ("Test nodes", "테스트 노드"), TEST_NODES, ssize=12)
+    s += t(48, 548, "Branch ENI per Pod, on the trunk ENI,", "Pod마다 branch ENI(trunk ENI에 연결),", 12, 400)
+    s += t(48, 565, "up to 54 per node", "노드당 최대 54개", 12, 400)
+    s += group("subnet", 24, 602, 312, 54, ("Private subnet", "프라이빗 서브넷"),
+               ("ap-northeast-2c · no nodes", "ap-northeast-2c · 노드 없음"), ssize=12)
+
+    y = 694
+    items = [(EKS, "Amazon EKS", "Amazon EKS"), (EC2, "Amazon EC2", "Amazon EC2"), (NAT, "NAT gateway", "NAT 게이트웨이"),
+             (ENI, "ENI", "ENI"), (VPC, "VPC", "VPC"), (PUB, "Public subnet", "퍼블릭 서브넷"),
+             (SUB, "Private subnet", "프라이빗 서브넷"), (EC2G, "EC2 instance", "EC2 인스턴스")]
+    for i, (ic, en, ko) in enumerate(items):
+        s += legend_icon(12 + (i % 2) * 176, y + (i // 2) * 24, ic, en, ko, size=18)
+    y += 4 * 24 + 4
+    s += credit_narrow(y)
+    return svg(360, y + 26, s, *FIG2_LABEL, cls="bdk-narrow")
+
+
+# ============================================================================ Figure 3, rollout restart
 SLOTS = 54
 PANELS = [
     dict(ok=False, title=("Rollout restart of 500 Pods on 10 nodes", "노드 10대에서 Pod 500개 rollout restart"),
@@ -228,12 +296,12 @@ PANELS = [
               ("DeleteNetworkInterface 491 of 993 throttled", "DeleteNetworkInterface 993건 중 491건 throttling"),
               ("Pod start was not delayed", "Pod 시작은 늦어지지 않음"))),
 ]
-FIG2_LABEL = ("Figure 2. Why a rollout restart of 500 Pods on 10 nodes waited and the same rollout on 63 nodes did not. "
+FIG3_LABEL = ("Figure 3. Why a rollout restart of 500 Pods on 10 nodes waited and the same rollout on 63 nodes did not. "
               "With 50 Pods per node and a 25% surge a node needs about 63 branch ENIs but holds at most 54, and a "
               "replaced Pod's branch ENI is kept 60 seconds, so new Pods got branch ENIs in waves about 60 seconds apart "
               "and the rollout took 334.3 s, or 332.1 s with raised limits. With 7 to 8 Pods per node on 63 nodes the "
               "rollout took 61.8 s, and DeleteNetworkInterface was throttled 491 of 993 times",
-              "그림 2. 노드 10대에서 Pod 500개 rollout restart는 기다렸고, 노드 63대에서는 기다리지 않은 이유. 노드당 "
+              "그림 3. 노드 10대에서 Pod 500개 rollout restart는 기다렸고, 노드 63대에서는 기다리지 않은 이유. 노드당 "
               "Pod 50개에 surge 25%면 노드 하나에 branch ENI가 약 63개 필요한데 최대 54개까지만 둘 수 있고, 교체된 Pod의 "
               "branch ENI는 60초 보관되므로 새 Pod는 약 60초 간격으로 나뉘어 branch ENI를 받았고 rollout은 334.3초, "
               "제한을 올린 뒤에도 332.1초가 걸렸습니다. 노드 63대에 노드당 Pod 7~8개일 때는 rollout이 61.8초에 끝났고, "
@@ -271,7 +339,7 @@ def timeline(x0, y, scale, p, labels):
     return s
 
 
-def fig2_wide():
+def rollout_wide():
     s = ""
     for i, p in enumerate(PANELS):
         x = 12 + i * 404
@@ -298,10 +366,10 @@ def fig2_wide():
     s += swatch(250, 438, "fill-acc", "Branch ENIs attached (one wave)", "branch ENI 연결(한 묶음)")
     s += legend_icon(500, 440, NODE, "Kubernetes node", "Kubernetes 노드", size=18)
     s += t(12, 464, *CREDIT, 12, 400, "muted")
-    return svg(820, 474, s, *FIG2_LABEL, cls="bdk-wide")
+    return svg(820, 474, s, *FIG3_LABEL, cls="bdk-wide")
 
 
-def fig2_narrow():
+def rollout_narrow():
     s = ""
     for i, p in enumerate(PANELS):
         y0 = 8 + i * 330
@@ -329,7 +397,7 @@ def fig2_narrow():
     s += swatch(12, y + 88, "fill-acc", "Branch ENIs attached (one wave)", "branch ENI 연결(한 묶음)")
     s += legend_icon(16, y + 112, NODE, "Kubernetes node", "Kubernetes 노드", size=18)
     s += credit_narrow(y + 140)
-    return svg(360, y + 166, s, *FIG2_LABEL, cls="bdk-narrow")
+    return svg(360, y + 166, s, *FIG3_LABEL, cls="bdk-narrow")
 
 
 # ============================================================================ report
@@ -350,8 +418,9 @@ def main():
     kit.reset()
     for lang in ("en", "ko"):
         kit.set_lang(lang)
-        written[f"fig1.{lang}.html"] = resp(fig1_wide(), fig1_narrow())
-        written[f"fig2.{lang}.html"] = resp(fig2_wide(), fig2_narrow())
+        written[f"fig1.{lang}.html"] = resp(flow_wide(), flow_narrow())
+        written[f"fig2.{lang}.html"] = resp(setup_wide(), setup_narrow())
+        written[f"fig3.{lang}.html"] = resp(rollout_wide(), rollout_narrow())
     kit.set_lang(None)
     css, sprite = kit.css(), kit.sprite()
     written["kit.html"] = f"<style>\n{css}\n</style>\n{sprite}"
@@ -361,7 +430,7 @@ def main():
     rep = REPORT.read_text(encoding="utf-8")
     rep = inject(rep, "css", f"<style>\n{css}\n</style>")
     rep = inject(rep, "sprite", sprite)
-    for n in ("fig1.en", "fig1.ko", "fig2.en", "fig2.ko"):
+    for n in ("fig1.en", "fig1.ko", "fig2.en", "fig2.ko", "fig3.en", "fig3.ko"):
         rep = inject(rep, n, written[f"{n}.html"])
     REPORT.write_text(rep, encoding="utf-8")
 
