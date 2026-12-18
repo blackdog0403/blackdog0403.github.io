@@ -20,7 +20,7 @@ Rules:
 | Area | Tags |
 | --- | --- |
 | Kubernetes | Kubernetes, kubectl, Helm, Deployment, Service, ConfigMap, Secret, PersistentVolume, Labels, Annotations, Ingress NGINX, Container registry, Environment variables, Time zone, Kyverno, Karpenter |
-| AWS | Amazon EKS, Amazon VPC CNI, Transit Gateway, Security group referencing, Security groups for Pods, VPC Flow Logs, AWS Network Firewall, ELB for Envoy, AWS Controllers for Kubernetes, ignore-field-drift, AWS Load Balancer Controller, TargetGroupBinding |
+| AWS | Amazon EKS, Amazon VPC CNI, Transit Gateway, Security group referencing, Security groups for Pods, VPC Flow Logs, AWS Network Firewall, ELB for Envoy, AWS Controllers for Kubernetes, ignore-field-drift, AWS Load Balancer Controller, TargetGroupBinding, EC2 API throttling |
 | Deployment | Blue/green deployment |
 | Service mesh and gateways | Istio, Envoy, Service mesh, Gateway API |
 | Containers and CI/CD | Docker, Jenkins, CI/CD |
@@ -66,6 +66,7 @@ Rules:
 | 2026-12-03-vpc-cni-warmip-kyverno.md | Amazon VPC CNI, Kyverno, Karpenter, Amazon EKS, Security groups for Pods |
 | 2026-12-04-istio-in-one-hour.md | Istio, Envoy, Service mesh, ELB for Envoy, Gateway API, Kubernetes |
 | 2026-12-12-ack-ignore-field-drift.md | AWS Controllers for Kubernetes, ignore-field-drift, AWS Load Balancer Controller, TargetGroupBinding, Amazon EKS, Blue/green deployment |
+| 2026-12-18-sgpp-scale-pod-start.md | Security groups for Pods, EC2 API throttling, Amazon VPC CNI, Amazon EKS, Karpenter |
 
 Notes on a few posts whose file names mislead:
 

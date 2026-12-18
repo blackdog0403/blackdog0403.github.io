@@ -69,6 +69,10 @@ AWS = {
              "pub-bg": "rgba(122,161,22,.12)", "ec2": "#F58A2A", "branch-bg": "rgba(140,79,255,.16)"},
 }
 
+# Chart series 1 and 2 (blue, orange), checked with the dataviz palette validator against the light and
+# dark surfaces. Light orange is under 3:1, so every chart that uses it carries direct labels and a table.
+SERIES = {"light": {"s1": "#0972D3", "s2": "#f47230"}, "dark": {"s1": "#539FE5", "s2": "#e76624"}}
+
 CUR = {"lang": None, "used": {}}
 
 
@@ -242,7 +246,7 @@ def sprite():
 
 def _vars(mode):
     v = [f"--k-{k}:var(--bd-{tok},{TOK[mode][tok]})" for k, tok in ROLE.items()]
-    v += [f"--k-{k}:{c}" for k, c in AWS[mode].items()]
+    v += [f"--k-{k}:{c}" for k, c in {**AWS[mode], **SERIES[mode]}.items()]
     return ";".join(v)
 
 
@@ -284,7 +288,11 @@ svg.bdk{{display:block;width:100%;height:auto}}
 .bdk .k-fill-line{{fill:var(--k-line)}}
 .bdk .k-glyph{{fill:none;stroke:var(--k-on-badge);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}}
 .bdk .k-pill{{fill:var(--k-card);stroke:var(--k-accent);stroke-width:1.5}}
-html[data-lang="ko"] .bdk .l-en,html:not([data-lang="ko"]) .bdk .l-ko{{display:none}}
+.bdk .k-p-s1{{fill:none;stroke:var(--k-s1);stroke-width:2;stroke-linejoin:round}}
+.bdk .k-p-s2{{fill:none;stroke:var(--k-s2);stroke-width:2;stroke-linejoin:round}}
+.bdk .k-area-s1{{fill:var(--k-s1);stroke:var(--k-card);stroke-width:2;stroke-linejoin:round}}
+.bdk .k-area-s2{{fill:var(--k-s2);stroke:var(--k-card);stroke-width:2;stroke-linejoin:round}}
+.bdk .k-fill-s1{{fill:var(--k-s1);stroke:var(--k-card);stroke-width:2}} .bdk .k-fill-s2{{fill:var(--k-s2);stroke:var(--k-card);stroke-width:2}}html[data-lang="ko"] .bdk .l-en,html:not([data-lang="ko"]) .bdk .l-ko{{display:none}}
 .bdk-resp{{container-type:inline-size}}
 .bdk-resp>svg.bdk-narrow{{display:none}}
 @container (max-width: {WIDE_MIN - 0.02}px){{.bdk-resp>svg.bdk-wide{{display:none}}.bdk-resp>svg.bdk-narrow{{display:block;max-width:420px;margin:0 auto}}}}
